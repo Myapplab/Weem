@@ -39,6 +39,8 @@ data class PermissionState(
     val bluetooth: Boolean = true,
     val batteryUnrestricted: Boolean = false,
     val homeSet: Boolean = false,
+    /** S48-3: bugünün günlüğünde `home_auto_start_failed` var (Android arka plandan vardiyayı açmayı reddetti). */
+    val autoStartFailed: Boolean = false,
 )
 
 enum class PermKind(val label: SetupText) {
@@ -71,6 +73,25 @@ object Permissions {
 
     /** Ev ayarlı ama "her zaman" konumu yok: otomatik vardiya için açıklama satırı. */
     fun backgroundNote(s: PermissionState): Boolean = s.homeSet && !s.backgroundLocation
+
+    /** S48-3: arka plan sağlığı, eksikler tek satırda (boşsa hazır). Ekran okuma, pil muafiyeti, her zaman konum, ev kaydı. */
+    fun healthMissing(s: PermissionState): List<SetupText> = listOfNotNull(
+        if (!s.accessibility) SetupText.HEALTH_NO_ACC else null,
+        if (!s.batteryUnrestricted) SetupText.HEALTH_NO_BATTERY else null,
+        if (!s.backgroundLocation) SetupText.HEALTH_NO_BGLOC else null,
+        if (!s.homeSet) SetupText.HEALTH_NO_HOME else null,
+    )
+
+    fun healthLine(s: PermissionState, lang: com.kuryelog.logic.core.Lang): String {
+        val m = healthMissing(s)
+        return SetupText.HEALTH_TITLE.get(lang) + if (m.isEmpty()) SetupText.HEALTH_OK.get(lang) else SetupText.HEALTH_MISSING.get(lang) + m.joinToString(", ") { it.get(lang) }
+    }
+
+    /** "Pil kısıtlamasını kaldır" düğmesi: yalnız muaf değilken. */
+    fun batteryRequestShown(s: PermissionState): Boolean = !s.batteryUnrestricted
+
+    /** Üretici otomatik başlatma uyarısı: yalnız Xiaomi/Redmi/POCO'da. */
+    fun vendorNote(v: Vendor): SetupText? = if (v == Vendor.XIAOMI) SetupText.HEALTH_XIAOMI else null
 
     fun batteryText(s: PermissionState): SetupText = if (s.batteryUnrestricted) SetupText.BATTERY_FREE else SetupText.BATTERY_RESTRICTED
     fun batteryBadge(s: PermissionState): SetupText? = if (s.batteryUnrestricted) null else SetupText.OPTIONAL
@@ -163,6 +184,16 @@ enum class SetupText(override val tr: String, override val az: String) : Bilingu
     BATTERY_FREE("Pil optimizasyonu: KAPALI · uygulama kısıtlanmıyor", "Batareya optimallaşdırması: BAĞLI · tətbiq məhdudlaşdırılmır"),
     BATTERY_RESTRICTED("Pil optimizasyonu: AÇIK · Android uygulamayı kısıtlayabilir", "Batareya optimallaşdırması: AÇIQ · Android tətbiqi məhdudlaşdıra bilər"),
     OPTIONAL("isteğe bağlı", "istəyə bağlı"),
+    HEALTH_TITLE("Arka plan sağlığı: ", "Arxa plan sağlamlığı: "),
+    HEALTH_OK("hazır", "hazırdır"),
+    HEALTH_MISSING("eksik · ", "əskik · "),
+    HEALTH_NO_ACC("ekran okuma kapalı", "ekran oxuma bağlıdır"),
+    HEALTH_NO_BATTERY("pil kısıtlı", "batareya məhduddur"),
+    HEALTH_NO_BGLOC("her zaman konum yok", "həmişə məkan yoxdur"),
+    HEALTH_NO_HOME("ev kayıtlı değil", "ev qeyd olunmayıb"),
+    HEALTH_XIAOMI("Xiaomi/POCO: Güvenlik → İzinler → Otomatik başlat'ta WEEM'i aç; yoksa telefon açılınca ev izleme başlamaz.", "Xiaomi/POCO: Təhlükəsizlik → İcazələr → Avtomatik başlat bölməsində WEEM-i aç; yoxsa telefon açılanda ev izləmə başlamaz."),
+    BATTERY_REQUEST("Pil kısıtlamasını kaldır", "Batareya məhdudiyyətini götür"),
+    AUTOSTART_FAILED("Evden çıkışta vardiya kendiliğinden açılamadı (Android reddetti). Pil kısıtlamasını kaldır ve otomatik başlatmayı aç.", "Evdən çıxışda növbə avtomatik açılmadı (Android rədd etdi). Batareya məhdudiyyətini götür və avtomatik başlatmanı aç."),
     BATTERY_HELP("Bu durum Android'in WEEM için bildirdiği pil optimizasyonu durumudur. Telefonun ek uyku/arka plan ayarları ayrı olabilir. Uygulama bilgisi → Pil bölümünden kontrol et.",
         "Bu, Android-in WEEM üçün bildirdiyi batareya optimallaşdırmasıdır. Telefonun əlavə yuxu/arxa plan ayarları fərqli ola bilər. Tətbiq məlumatı → Batareya bölməsində yoxla."),
     RESTRICTED_TITLE("Kısıtlı ayarlar / Allow restricted settings", "Məhdud ayarlar / Allow restricted settings"),

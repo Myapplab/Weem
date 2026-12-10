@@ -142,6 +142,11 @@ fun DatasetScreen(
             verticalArrangement = Arrangement.spacedBy(WeemSpace.m),
         ) {
             Text(DatasetText.DESCRIPTION.get(lang), style = WeemType.bodyS, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // S48-2 (d): tek satır durum.
+            Text(
+                com.kuryelog.logic.orders.dataset.DatasetCatchUp.statusLine(true, days.firstOrNull { it.collectionComplete == true }?.day) { tr, az -> if (lang == com.kuryelog.logic.core.Lang.AZ) az else tr },
+                style = WeemType.bodyS, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("dataset-status"),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(WeemSpace.s)) {
                 WButton(DatasetText.COLLECT_TODAY.get(lang), { act(true) { runtime.collect(shiftDay ?: LocalDate.now().toString()) } }, Modifier.weight(1f).testTag("dataset-collect-shift"), icon = WeemIcons.Download)
                 WButton(DatasetText.OTHER_DAY.get(lang), { picking = true }, Modifier.weight(1f).testTag("dataset-other-day"), kind = BtnKind.OUTLINE, icon = WeemIcons.Schedule)

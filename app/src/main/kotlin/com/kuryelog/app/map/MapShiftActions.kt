@@ -259,6 +259,9 @@ private fun ShiftCardBody(day: DayView, compact: Boolean, lang: Lang, onHome: ()
                 val done = s.orders.filter { it.deliveredAtMs != null && !it.cancelled }.map { it.n }.toSet().size
                 Text("${MapText.COMPLETED_ORDERS.get(lang)}: $done", style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("completed-orders"))
             }
+            day.tipsAzn?.takeIf { s.active && it > 0.0 }?.let {
+                Text("${MapText.TIPS_TODAY.get(lang)} ${String.format(Locale.US, "%.2f", it)}₼", style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("tips-today"))
+            }
             if (s.active && o == null) Text(MapText.NO_ORDER.get(lang), style = WeemType.bodyS, color = p.muted.color())
             if (o != null) {
                 OrderRow(o, s.phase, lang, now)

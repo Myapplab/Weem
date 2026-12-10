@@ -17,7 +17,11 @@ data class DayToast(val text: String, val tone: DayTone = DayTone.GREEN)
 class DayStep(val events: List<DayEvent>, val save: Boolean, val toasts: List<DayToast>, val haptic: Boolean, val view: DayView)
 
 /** `:app`'e giden görünüm: gün durumu + ışık sayacı ([lightAt] ışık yeri). */
-class DayView(val state: DayState, val lightSinceMs: Long?, val lightAt: GeoPoint? = null)
+class DayView(val state: DayState, val lightSinceMs: Long?, val lightAt: GeoPoint? = null,
+              /** S48-13: günün toplam bahşişi (₼); bilinmiyorsa null (eski iletide yok). */
+              val tipsAzn: Double? = null) {
+    fun withTips(tips: Double?) = DayView(state, lightSinceMs, lightAt, tips)
+}
 
 /**
  * Saf gün durum makinesi (MAP.md 11.14, 11.17): girdiler fix, aşama okuması, vardiya, tık; komutlar `startDay`, `markLight`, `setDestination`…; yan etkiler (tercihler,

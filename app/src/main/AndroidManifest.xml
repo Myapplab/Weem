@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- S48-3: telefon açılınca ev izleme ve açık vardiya kendiliğinden sürsün (BootReceiver); pil muafiyetini doğrudan iste (uygulama Play'de değil). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Scooter (Sürüş Paneli ile aynı). -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
@@ -45,6 +48,14 @@
 
         <!-- Google Maps anahtarı (MAP.md 6.10): Gradle resValue; boşsa Google altlığı seçilemez. -->
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="@string/google_maps_key" />
+
+        <!-- S48-3: yalnız sistem olayları (BOOT_COMPLETED, MY_PACKAGE_REPLACED); karar logic/core BootPlan. -->
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <activity
             android:name=".MainActivity"

@@ -255,10 +255,25 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** Rawstats `GpsService`: yeni vardiyada cep nakdi sorusu (M15, bildirim 4901) ve CASH PENDING başı (M17); bitişte CASH PENDING sonu. */
     val cashPendingHooks: ShiftMachine.Hooks = object : ShiftMachine.Hooks {
         override fun onNewShift(nowMs: Long, reason: String) {
+            pocketShiftStart = nowMs; pocketReminded = false
             try { env.askPocketCash(nowMs) } catch (e: Exception) { failure("shift_start", e) }
             runCatching { cashPendingShift(CashPending.SHIFT_START, nowMs, nowMs) }
         }
-        override fun onEnd(startMs: Long, nowMs: Long, reason: String) { runCatching { cashPendingShift(CashPending.SHIFT_END, startMs, nowMs) } }
+        override fun onEnd(startMs: Long, nowMs: Long, reason: String) { pocketShiftStart = null; runCatching { cashPendingShift(CashPending.SHIFT_END, startMs, nowMs) } }
+    }
+
+    /** S48-14: the shift whose pocket-cash question is open for the one 10-minute reminder ([PocketCashReminder]); null = none. */
+    private var pocketShiftStart: Long? = null
+    private var pocketReminded = false
+    private fun pocketReminderCheck(now: Long) {
+        val start = pocketShiftStart ?: return
+        if (pocketReminded || now - start < PocketCashReminder.DELAY_MS) return
+        val answered = PocketCash.latest(pocketCashRows(day(start)), start) != null
+        when (PocketCashReminder.decide(start, now, answered, pocketReminded, true)) {
+            PocketCashReminder.Action.REMIND -> { pocketReminded = true; try { env.askPocketCash(start) } catch (e: Exception) { failure("pocket_cash_reminder", e) } }
+            PocketCashReminder.Action.CANCEL -> pocketShiftStart = null
+            PocketCashReminder.Action.WAIT -> {}
+        }
     }
 
     // ------------------------------------------------------------------ CaptureSink (ORDERS.md 4.3; CAPTURE.md 7.1)
@@ -533,6 +548,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** WEEM (ORDERS.md 4.6): YolGo akışlarının duyurusu yok; [offers]/[stages] okuyanlar her an tazesini alır. */
     @Synchronized fun tick(now: Long) {
         if (!shiftOn() || !core.running) { reminder = null; return }
+        pocketReminderCheck(now)
         bindNavTarget(now)
         val l = env.log.lastLocation
         // WEEM: Loc'ta `hasAccuracy` yok; Android bilinmeyen doğruluğu 0 verir, gerçek fix hep > 0 (ORDERS.md 16.1).
@@ -806,6 +822,14 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             if (live != null) persist(true) else runCatching { env.db.saveTrip(RecordJson.trip(t, withPhone = true)) }
         }
         return row
+    }
+    /** S48-2: a Wolt/Bolt online session is open (offer dataset recording follows it even when no shift is open). */
+    @Synchronized fun platformOnline(): Boolean = sessions.openSessions().isNotEmpty()
+    /** S48-13: tips (₼) of the delivered orders accepted since [startMs] (the map day card's "Bahşiş bugün"); 0 when none. */
+    @Synchronized fun tipsSince(startMs: Long): Double {
+        init()
+        return java.math.BigDecimal.valueOf(core.trips.values.filter { it.acceptedAt >= startMs && it.countsAsDelivered }.sumOf { it.tip })
+            .setScale(2, java.math.RoundingMode.HALF_EVEN).toDouble()
     }
     fun platform(pkg: String) = if (pkg.contains("wolt", true)) "Wolt" else if (pkg.contains("bolt", true) || pkg.contains("mtakso", true)) "Bolt Food" else pkg.substringAfterLast('.')
     /** `commission:<pkg>`, else the global `commission` (Float, %); 0 when neither is set. */
