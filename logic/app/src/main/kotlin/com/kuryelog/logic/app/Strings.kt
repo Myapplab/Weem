@@ -163,6 +163,8 @@ enum class Text(override val tr: String, override val az: String) : Bilingual {
     OSET_BUBBLE_ASK("Restoran balonu (ekran genişliğinin yüzdesi)", "Restoran balonu (ekran eninin faizi)"),
     OSET_CARD_SIZE("Müşteri kartı boyutu", "Müştəri kartının ölçüsü"),
     OSET_CARD_SIZE_ASK("Müşteri kartı boyutu (eski kartın yüzdesi)", "Müştəri kartının ölçüsü (köhnə kartın faizi)"),
+    OSET_DROPOFF("Müşteri bilgi kartı: kaç metre kala", "Müştəri məlumat kartı: neçə metr qalanda"),
+    OSET_DROPOFF_ASK("Müşteriye kalan mesafe (metre)", "Müştəriyə qalan məsafə (metr)"),
     OSET_APPS("İzlenen uygulamalar", "İzlənən tətbiqlər"),
     OSET_APPS_NONE("Seçili uygulama yok", "Seçilmiş tətbiq yoxdur"),
     OSET_APPS_PICK("Uygulamaları seç", "Tətbiqləri seç"),

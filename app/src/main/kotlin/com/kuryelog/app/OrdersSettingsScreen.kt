@@ -49,6 +49,7 @@ import com.kuryelog.logic.core.KuryelogPrefs
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.economics.NetSettings
 import com.kuryelog.logic.orders.CustomerCard
+import com.kuryelog.logic.orders.DropoffCard
 import com.kuryelog.logic.orders.OrderSettings
 import com.kuryelog.logic.orders.RestaurantBubble
 
@@ -119,6 +120,11 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
             ValueRow(Str.OSET_CARD_SIZE.get(lang), "%$card", {
                 dialog = Dialog.Choice(Str.OSET_CARD_SIZE_ASK.get(lang), CustomerCard.SIZE_CHOICES, card) { write(mapOf(CustomerCard.SIZE_KEY to it)) }
             })
+            // S48-9B: müşteriye bu kadar kala harita üstünde bilgi kartı (yalnız tek telefon).
+            val dropoffM = DropoffCard.thresholdM(values.getInt(DropoffCard.KEY, DropoffCard.DEFAULT_M))
+            ValueRow(Str.OSET_DROPOFF.get(lang), "$dropoffM m", {
+                dialog = Dialog.Choice(Str.OSET_DROPOFF_ASK.get(lang), DropoffCard.CHOICES, dropoffM, " m") { write(mapOf(DropoffCard.KEY to it)) }
+            })
         }
 
         val targets = Store.targets(ctx)
@@ -138,7 +144,7 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
         // K4: çok seçenekli pencere alttan açılan sayfa.
         is Dialog.Choice -> WSheet(onDismiss = { dialog = null }, title = d.title) {
             SettingsGroup(null, dividerInset = 52.dp, selectableGroup = true) {
-                d.choices.forEach { c -> RadioRow("%$c", c == d.current, { d.save(c); dialog = null }) }
+                d.choices.forEach { c -> RadioRow(if (d.unit == "%") "%$c" else "$c${d.unit}", c == d.current, { d.save(c); dialog = null }) }
             }
             WButton(Str.CANCEL.get(lang), { dialog = null }, kind = BtnKind.TEXT, fill = true)
         }
@@ -148,7 +154,7 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
 
 private sealed interface Dialog {
     class Number(val title: String, val initial: String, val min: Double, val max: Double, val clearable: Boolean, val save: (Double?) -> Unit) : Dialog
-    class Choice(val title: String, val choices: List<Int>, val current: Int, val save: (Int) -> Unit) : Dialog
+    class Choice(val title: String, val choices: List<Int>, val current: Int, val unit: String = "%", val save: (Int) -> Unit) : Dialog
     data object Apps : Dialog
 }
 

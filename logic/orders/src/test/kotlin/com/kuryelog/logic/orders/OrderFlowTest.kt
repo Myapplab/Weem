@@ -450,4 +450,46 @@ class OrderFlowTest {
         assertEquals("not_found", e.getString("reason")); assertFalse(e.has("address"))
         assertTrue(env.opened.isEmpty())
     }
+
+    // ------------------------------------------------------------------ S48-9B: müşteri bilgi kartı girdisi ve içeriksiz ölçüm
+
+    private fun atCustomer(): Triple<OrderFlow, Env, TripRecord> {
+        val env = Env(tmp.newFolder()).also { it.geocoded = doubleArrayOf(40.4000, 49.8500) }
+        val flow = OrderFlow(env).also { it.start() }
+        for (f in day("2026-10-12")) {
+            env.clockImpl.now = f.at; flow.onScreen(f.pkg, f.texts, f.actions, f.at, f.src)
+            val t = flow.core.trips.values.firstOrNull { it.active && it.phase == TripPhase.TO_CUSTOMER && it.customers[it.currentCustomer]?.lat != null }
+            if (t != null) return Triple(flow, env, t)
+        }
+        fail("no order reached its customer stage"); throw IllegalStateException()
+    }
+
+    @Test fun dropoffViewHasRemainingMetresAndNoNameOrPhoneAndMeasuresOncePerCustomer() {
+        val (flow, env, t) = atCustomer()
+        val c = t.customers.getValue(t.currentCustomer!!)
+        c.details.building = "12B"; c.details.note = "Zəng et 055 123 45 67"; c.details.name = "Ali Veli"; c.details.phone = "+994501234567"
+        fix(env, 900.0); flow.tick(env.clockImpl.now)
+        val far = flow.dropoff(env.clockImpl.now)!!
+        assertEquals(900.0, far.remainingM!!, 40.0)
+        assertTrue("not measured outside 500 m", eventRows(env, "dropoff_info").isEmpty())
+        fix(env, 450.0); flow.tick(env.clockImpl.now); flow.tick(env.clockImpl.now + 1_000)
+        val v = flow.dropoff(env.clockImpl.now)!!
+        assertEquals(450.0, v.remainingM!!, 40.0)
+        assertEquals("12B", v.info.building); assertFalse(v.info.note!!.contains("123 45 67"))
+        assertEquals("a fix is fresh: speed from it, 0 when the fix has none", 0.0, v.speedKmh!!, 1e-9)
+        val e = eventRows(env, "dropoff_info").single()
+        assertTrue(e.getBoolean("has_note")); assertEquals(1, e.getInt("fields_filled")); assertEquals(5, e.getInt("fields_total")); assertEquals(500, e.getInt("threshold_m"))
+        assertFalse("counts only, never the text", e.toString().let { it.contains("Zəng") || it.contains("12B") || it.contains("Ali") })
+        // An old fix says nothing about being stopped.
+        env.clockImpl.now += 60_000
+        assertEquals(OrderFlow.UNKNOWN_MOVING_KMH, flow.dropoff(env.clockImpl.now)!!.speedKmh!!, 1e-9)
+    }
+
+    @Test fun dropoffClosesOnceTheCustomerIsDelivered() {
+        val (flow, env, t) = atCustomer()
+        fix(env, 100.0); flow.tick(env.clockImpl.now)
+        assertNotNull(flow.dropoff(env.clockImpl.now))
+        t.customers.getValue(t.currentCustomer!!).deliveredAt = env.clockImpl.now
+        assertNull(flow.dropoff(env.clockImpl.now))
+    }
 }

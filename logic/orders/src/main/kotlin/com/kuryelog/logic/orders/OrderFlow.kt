@@ -565,6 +565,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         core.acceptTimeouts(now).takeIf { it.isNotEmpty() }?.let { process(it); persist(true) }
         bindNavTarget(now)
         openOrderRoutes(now)
+        dropoffMeasure(now)
         val l = env.log.lastLocation
         // WEEM: Loc'ta `hasAccuracy` yok; Android bilinmeyen doğruluğu 0 verir, gerçek fix hep > 0 (ORDERS.md 16.1).
         val acc = l?.accM?.takeIf { it > 0.0 }
@@ -652,6 +653,39 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     }
     /** First line of the restaurant card and notification: the E15 ready counter ([Readiness.headline]: minutes left, time up, ready). */
     private fun readiness(p: PickupRecord, now: Long): String = Readiness.headline(Readiness.of(p, now)) { tr, az -> tl(tr, az) }
+    /** S48-9B: müşteri bilgi kartının girdisi: [key] sipariş:müşteri, [info] ad ve telefonsuz alanlar, [remainingM] müşteriye kalan rota (yoksa kuş uçuşu; varıldıysa 0),
+     *  [speedKmh] taze konumun hızı (konum yok ya da bayatsa [UNKNOWN_MOVING_KMH]: duruyor sayılmaz). */
+    data class DropoffView(val key: String, val info: DropoffCard.Info, val remainingM: Double?, val speedKmh: Double?)
+
+    /** S48-9B: vardiyadaki müşteri aşamasındaki siparişlerin en yakın müşterisi; teslim edilince ya da aşama bitince null (kart kapanır). */
+    @Synchronized fun dropoff(now: Long): DropoffView? {
+        if (!shiftOn() || !core.running) return null
+        val l = env.log.lastLocation
+        val acc = l?.accM?.takeIf { it > 0.0 }
+        val speed = l?.takeIf { now - it.atMs in 0..DROPOFF_FIX_MAX_AGE_MS }?.let { (it.speedMs ?: 0.0) * 3.6 } ?: UNKNOWN_MOVING_KMH
+        var best: DropoffView? = null
+        for (t in core.trips.values.filter { it.active && (it.phase == TripPhase.TO_CUSTOMER || it.phase == TripPhase.AT_CUSTOMER) }) {
+            val c = t.customers[t.currentCustomer] ?: continue
+            if (c.deliveredAt != null) continue
+            val leg = CustomerCard.routeFor(route, legStart(t), now)
+            val target = leg?.let { route?.target }
+            val straight = l?.let { CustomerCard.straight(it.atMs, it.lat, it.lon, acc, target?.lat ?: c.lat, target?.lon ?: c.lon, now) }
+            val remaining = if (t.phase == TripPhase.AT_CUSTOMER || c.arrivedAt != null) 0.0 else leg?.remainingM ?: straight
+            val v = DropoffView("${t.id}:${c.id}", DropoffCard.Info.of(c.details), remaining, speed)
+            if (best == null || (v.remainingM ?: Double.MAX_VALUE) < (best.remainingM ?: Double.MAX_VALUE)) best = v
+        }
+        return best
+    }
+    private val dropoffLogged = HashSet<String>()
+    /** S48-9B ölçüm (içeriksiz): müşteriye eşik mesafesine girince teslim başına bir kez, 500 m'de not var mıydı / kısaltılmış mıydı / alanlar dolu muydu (evet-hayır ve sayı). */
+    private fun dropoffMeasure(now: Long) {
+        val v = dropoff(now) ?: return
+        val m = DropoffCard.thresholdM(env.prefs.getInt(DropoffCard.KEY, DropoffCard.DEFAULT_M))
+        if (v.remainingM == null || v.remainingM > m || !dropoffLogged.add(v.key)) return
+        env.log.event("dropoff_info", JSONObject().put("trip", v.key.substringBefore(':')).put("threshold_m", m).put("has_note", v.info.hasNote)
+            .put("note_truncated", v.info.noteTruncated).put("has_address_details", !v.info.addressDetails.isNullOrBlank()).put("check_id", v.info.checkId)
+            .put("fields_filled", v.info.fieldsFilled).put("fields_total", 5))
+    }
     /** S48-4 E2: restoran koordinatı: önce yerel çözüm (Plus Code), sonra Android `Geocoder`; konuma 50 km'den uzak sonuç reddedilir; olay kaydı koordinatsız. */
     private fun resolveRestaurant(key: String, address: String) {
         if (!geocodes.add("restaurant:$key:$address")) return
@@ -959,6 +993,9 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     companion object {
         const val OFFER_VISIBLE_MS = 2_500L
+        /** S48-9B: kartın hızı için konum bu kadar taze olmalı; yoksa ya da bayatsa hız [UNKNOWN_MOVING_KMH] (duruyor sayılmaz). */
+        const val DROPOFF_FIX_MAX_AGE_MS = 10_000L
+        const val UNKNOWN_MOVING_KMH = 99.0
         const val NOTIFY_TO_CARD_MS = 30_000L
         const val PHONE_WINDOW_MS = 60_000L
         const val OPEN_SESSIONS = "onlineSessions.v1"
