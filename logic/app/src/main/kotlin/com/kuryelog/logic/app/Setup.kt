@@ -193,6 +193,7 @@ enum class SetupText(override val tr: String, override val az: String) : Bilingu
     HEALTH_NO_HOME("ev kayıtlı değil", "ev qeyd olunmayıb"),
     HEALTH_XIAOMI("Xiaomi/POCO: Güvenlik → İzinler → Otomatik başlat'ta WEEM'i aç; yoksa telefon açılınca ev izleme başlamaz.", "Xiaomi/POCO: Təhlükəsizlik → İcazələr → Avtomatik başlat bölməsində WEEM-i aç; yoxsa telefon açılanda ev izləmə başlamaz."),
     BATTERY_REQUEST("Pil kısıtlamasını kaldır", "Batareya məhdudiyyətini götür"),
+    MIC_AUDIO("Mikrofon (varışta ses kaydı açık)", "Mikrofon (çatanda səs yazısı açıqdır)"),
     WALK_DETECT("Yürüme algılama (isteğe bağlı): telefonu yanına alıp yürüyünce restoran/müşteri varışı yürümeye başladığın andan yazılır", "Yeriş aşkarlama (istəyə bağlı): telefonu götürüb yeriyəndə restoran/müştəri çatması yeriməyə başladığın andan yazılır"),
     AUTOSTART_FAILED("Evden çıkışta vardiya kendiliğinden açılamadı (Android reddetti). Pil kısıtlamasını kaldır ve otomatik başlatmayı aç.", "Evdən çıxışda növbə avtomatik açılmadı (Android rədd etdi). Batareya məhdudiyyətini götür və avtomatik başlatmanı aç."),
     BATTERY_HELP("Bu durum Android'in WEEM için bildirdiği pil optimizasyonu durumudur. Telefonun ek uyku/arka plan ayarları ayrı olabilir. Uygulama bilgisi → Pil bölümünden kontrol et.",

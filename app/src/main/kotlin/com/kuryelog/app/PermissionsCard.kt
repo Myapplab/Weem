@@ -145,6 +145,7 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val askWalk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         refresh++
         // Vardiyada Bluetooth izni verildi: scooter bağlantısı bir sonraki vardiyayı beklemeden açılır (RS `onRequestPermissionsResult` 3).
@@ -198,6 +199,11 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
             PermLine(SetupText.WALK_DETECT.get(lang), walkOk, badge = if (walkOk) null else SetupText.OPTIONAL.get(lang)) {
                 ctx.safely { askWalk.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
             }
+        }
+        // S48-8: mikrofon satırı yalnız varışta ses kaydı açıkken (ayar onaylı) ve Receiver değilken; izin yoksa kayıt sessizce yok.
+        if (linkRole != com.kuryelog.logic.link.LinkRole.RECEIVER && com.kuryelog.logic.orders.audio.AudioSettings.read(Store.values(ctx)).anyOn) {
+            val micOk = com.kuryelog.app.orders.AudioRuntime.micGranted(ctx)
+            PermLine(SetupText.MIC_AUDIO.get(lang), micOk) { ctx.safely { askMic.launch(Manifest.permission.RECORD_AUDIO) } }
         }
         Info(SetupText.BATTERY_HELP.get(lang))
         // S48-3: arka plan sağlığı tek satırda; Xiaomi/POCO'da otomatik başlatma yönlendirmesi; otomatik vardiya başarısızsa uyarı.
