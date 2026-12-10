@@ -15,6 +15,8 @@ data class AltitudeSample(val meters: Double, val source: AltitudeSource)
 /**
  * Batarya durumu (MAP.md 10.3): [setPercent] çapa %, [consumedWh] çapadan beri tahmini harcama; [livePercent] yalnız taze canlı değerde.
  * `percent = livePercent ?? clamp(setPercent − consumedWh/capacityWh·100, 0, 100)`.
+ * S47 B2a: [percent]/[remainingWh] yalnız iç paket (kutu, eşikler, "eve dön?" aynı); ikinci (harici) paketin enerjisi [externalWh] =
+ * [externalCapacityWh] × [liveExternalPercent] (yüzde okunmuyorsa ya da kapasite 0 ise yok), menzil için [totalRemainingWh].
  */
 data class BatteryState(
     val setPercent: Double? = null,
@@ -23,6 +25,7 @@ data class BatteryState(
     val livePercent: Double? = null,
     val liveExternalPercent: Double? = null,
     val setAtMs: Long? = null,
+    val externalCapacityWh: Double = 0.0,
 ) {
     val live: Boolean get() = livePercent != null
     val percent: Double?
@@ -32,6 +35,12 @@ data class BatteryState(
             return Geo.clampD(s - consumedWh / capacityWh * 100, 0.0, 100.0)
         }
     val remainingWh: Double? get() = percent?.let { capacityWh * it / 100 }
+
+    /** İkinci paketin kalan enerjisi (Wh); harici yüzde yoksa ya da kapasite 0 ise null. */
+    val externalWh: Double? get() = liveExternalPercent?.takeIf { externalCapacityWh > 0 }?.let { externalCapacityWh * it / 100 }
+
+    /** Menzil (N5, Y9) için iki paketin toplamı: iç paket + [externalWh] (yoksa 0); iç % bilinmiyorsa null. */
+    val totalRemainingWh: Double? get() = remainingWh?.let { it + (externalWh ?: 0.0) }
 }
 
 /** GPS'ten enerji harcama tahmini (`EnergyOdometer`, MAP.md 10.3): duruş titremesi ve atlamalar sayılmaz, tırmanış yalnız aynı kaynaktan. */
@@ -156,6 +165,13 @@ class BatteryEstimator(private val prefs: MapPrefs, capacityWh: Double, private 
     @Synchronized
     fun setCapacity(wh: Double) {
         if (wh > 0 && wh != _state.value.capacityWh) _state.value = _state.value.copy(capacityWh = wh)
+    }
+
+    /** S47 B2a: ikinci batarya kapasitesi (`MapSettings.externalPackWh`); 0 = yok say. */
+    @Synchronized
+    fun setExternalCapacity(wh: Double) {
+        val v = if (wh.isFinite() && wh > 0) wh else 0.0
+        if (v != _state.value.externalCapacityWh) _state.value = _state.value.copy(externalCapacityWh = v)
     }
 
     @Synchronized

@@ -26,6 +26,13 @@ enum class MapText(override val tr: String, override val az: String) : Bilingual
     DATA_UPDATED("Güncelleme: ", "Yenilənib: "),
     DAY_OFF("Gün kapalı · evden çıkınca otomatik başlar", "Gün bağlıdır · evdən çıxanda avtomatik başlayır"),
     END("Günü bitir", "Günü tamamla"),
+    /** S47 B2a (K1): ikinci batarya kapasitesi ayarı. */
+    EXT_PACK_WH("İkinci batarya kapasitesi (Wh)", "İkinci batareyanın tutumu (Vt·saat)"),
+    EXT_PACK_INFO(
+        "Kalan enerji ve menzil iç batarya + ikinci batarya yüzdesi × bu değerle hesaplanır. 0 = ikinci batarya yok say. Varsayılan 468 Wh (doğrulanmadı).",
+        "Qalan enerji və məsafə daxili batareya + ikinci batareyanın faizi × bu dəyərlə hesablanır. 0 = ikinci batareya nəzərə alınmır. Standart 468 Vt·saat (yoxlanılmayıb).",
+    ),
+    EXT_PACK_INVALID("0 ile 3000 arasında bir sayı yaz.", "0 ilə 3000 arasında rəqəm yaz."),
     END_ASK("Günü bitir?", "Günü tamamlamaq istəyirsən?"),
     END_CONFIRM("Bitir", "Tamamla"),
     END_TEXT("Kayıt durur ve günün istatistiği açılır.", "Günün qeydi tamamlanır və statistika açılır."),

@@ -50,6 +50,8 @@ class BatteryRuntime private constructor(private val app: Context) : SensorEvent
 
     init {
         scope.launch { settings.map { it.vehicle.capacityWh }.collect { estimator.setCapacity(it) } }
+        // S47 B2a (K1): ikinci batarya kapasitesi; Provider'da harici % `BatterySummary.externalPct` ile aynı yoldan (`bind`) gelir.
+        scope.launch { settings.map { it.externalPackWh }.collect { estimator.setExternalCapacity(it) } }
     }
 
     private var bindJob: kotlinx.coroutines.Job? = null
@@ -100,7 +102,10 @@ class BatteryRuntime private constructor(private val app: Context) : SensorEvent
     /** Son barometre okuması (hPa, ms); sensör yoksa ya da dinlenmiyorsa null (sürüş günlüğü `env` satırı, MAP.md 12.2). */
     fun pressureSample(): Pair<Double, Long>? = baroHpa?.let { it.toDouble() to baroAtMs }
 
-    /** N5 (MAP.md 10.6): ekonomi v2'ye menzil girdileri; batarya canlıysa `ble_fresh`, değilse Y9 tahmini; rota `RideMode.BATTERY` ile. */
+    /**
+     * N5 (MAP.md 10.6): ekonomi v2'ye menzil girdileri; batarya canlıysa `ble_fresh`, değilse Y9 tahmini; rota `RideMode.BATTERY` ile.
+     * S47 B2a: `wh` iç paket, ikinci paket ayrı (`externalWh`, `externalPct`); toplam `wh + externalWh`.
+     */
     val range: RangePort = object : RangePort {
         private val engine = RouteEngine()
 
@@ -108,8 +113,10 @@ class BatteryRuntime private constructor(private val app: Context) : SensorEvent
             val s = estimator.state.value
             val pct = s.percent ?: return null
             val now = System.currentTimeMillis()
-            return if (s.live) RangeBattery(pct, s.capacityWh * pct / 100, RangeBattery.BLE_FRESH, now)
-            else RangeBattery(pct, s.remainingWh ?: return null, RangeBattery.ESTIMATOR, now)
+            val ext = s.externalWh
+            val extPct = if (ext != null) s.liveExternalPercent else null
+            return if (s.live) RangeBattery(pct, s.capacityWh * pct / 100, RangeBattery.BLE_FRESH, now, ext ?: 0.0, extPct)
+            else RangeBattery(pct, s.remainingWh ?: return null, RangeBattery.ESTIMATOR, now, ext ?: 0.0, extPct)
         }
 
         override suspend fun rideTo(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): RangeLeg? {
