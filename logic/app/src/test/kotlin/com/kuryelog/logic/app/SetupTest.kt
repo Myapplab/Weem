@@ -87,4 +87,17 @@ class SetupTest {
             assertFalse("${t.name}/$l", s.contains("Rawstats") || s.contains("YolGo") || s.contains("KuryePlus"))
         }
     }
+
+    @Test fun backgroundHealthLineListsWhatIsMissing() {
+        assertEquals("Arka plan sağlığı: hazır", Permissions.healthLine(all.copy(homeSet = true), Lang.TR))
+        val line = Permissions.healthLine(none, Lang.TR)
+        assertTrue(line.startsWith("Arka plan sağlığı: eksik · ") && "ekran okuma kapalı" in line && "pil kısıtlı" in line && "her zaman konum yok" in line && "ev kayıtlı değil" in line)
+        assertEquals(listOf(SetupText.HEALTH_NO_HOME), Permissions.healthMissing(all))
+    }
+
+    @Test fun batteryRequestAndVendorNote() {
+        assertTrue(Permissions.batteryRequestShown(none)); assertFalse(Permissions.batteryRequestShown(all))
+        assertEquals(SetupText.HEALTH_XIAOMI, Permissions.vendorNote(Vendor.XIAOMI))
+        assertNull(Permissions.vendorNote(Vendor.PIXEL)); assertNull(Permissions.vendorNote(Vendor.OTHER))
+    }
 }

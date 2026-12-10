@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kuryelog.app.capture.CaptureStatus
 import com.kuryelog.app.core.Home
+import com.kuryelog.app.core.Store
 import com.kuryelog.app.scooter.Scooter
 import com.kuryelog.app.scooter.ScooterShiftLink
 import com.kuryelog.app.ui.BtnKind
@@ -72,7 +74,14 @@ object PermissionProbe {
         bluetooth = runCatching { !ScooterShiftLink.needsBluetoothPermission(ctx) }.getOrDefault(false),
         batteryUnrestricted = runCatching { ctx.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) == true }.getOrDefault(false),
         homeSet = runCatching { Home.point(ctx) != null }.getOrDefault(false),
+        autoStartFailed = autoStartFailedToday(ctx),
     )
+
+    /** S48-3: bugünün `events.jsonl`'inde `home_auto_start_failed` var mı (dosya yoksa ya da okunamazsa yok). */
+    private fun autoStartFailedToday(ctx: Context): Boolean = runCatching {
+        val f = java.io.File(Store.log(ctx).dayDir(), "events.jsonl")
+        f.isFile && f.useLines { l -> l.any { it.contains("home_auto_start_failed") } }
+    }.getOrDefault(false)
 
     private fun granted(ctx: Context, p: String) = runCatching { ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
     private fun secureHas(ctx: Context, key: String) =
@@ -85,6 +94,10 @@ object SystemPages {
 
     /** MIUI/HyperOS otomatik başlatma listesi (güvenlik merkezi); başka telefonda yok, uygulama bilgisine düşer. */
     fun autostart(): Intent = Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"))
+
+    /** S48-3: pil muafiyeti doğrudan isteği (iletişim kutusu); sistem sayfası açılmazsa [open] pil listesine düşer. */
+    @android.annotation.SuppressLint("BatteryLife")
+    fun batteryRequest(ctx: Context): Intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", ctx.packageName, null))
 
     fun intent(ctx: Context, action: BatteryAction): Intent = when (action) {
         BatteryAction.AUTOSTART -> autostart()
@@ -168,7 +181,16 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
         PermLine(Permissions.batteryText(s).get(lang), battery == null, badge = battery) {
             ctx.safely { SystemPages.open(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
+        if (Permissions.batteryRequestShown(s)) {
+            Column(Modifier.padding(start = WeemSpace.s, end = WeemSpace.s)) {
+                WButton(SetupText.BATTERY_REQUEST.get(lang), { ctx.safely { SystemPages.open(ctx, SystemPages.batteryRequest(ctx)) } }, kind = BtnKind.OUTLINE, icon = WeemIcons.Settings, modifier = Modifier.testTag("battery-request"))
+            }
+        }
         Info(SetupText.BATTERY_HELP.get(lang))
+        // S48-3: arka plan sağlığı tek satırda; Xiaomi/POCO'da otomatik başlatma yönlendirmesi; otomatik vardiya başarısızsa uyarı.
+        Info(Permissions.healthLine(s, lang))
+        Permissions.vendorNote(Vendor.of(Build.MANUFACTURER, Build.BRAND))?.let { Info(it.get(lang)) }
+        if (s.autoStartFailed) Info(SetupText.AUTOSTART_FAILED.get(lang))
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { restrictedOpen = !restrictedOpen }
                 .heightIn(min = 48.dp).padding(horizontal = WeemSpace.l, vertical = WeemSpace.s),
