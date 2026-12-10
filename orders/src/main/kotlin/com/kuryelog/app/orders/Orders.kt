@@ -24,6 +24,7 @@ import com.kuryelog.logic.core.TripStages
 import com.kuryelog.logic.core.RangePort
 import com.kuryelog.logic.core.WeatherPort
 import com.kuryelog.logic.core.ShiftMachine
+import com.kuryelog.logic.core.TapPort
 import com.kuryelog.logic.orders.CoreEvent
 import com.kuryelog.logic.orders.CourierRecords
 import com.kuryelog.logic.orders.OfferAnnotator
@@ -76,6 +77,17 @@ object Orders {
     @Volatile var range: RangePort = RangePort.NONE
         private set
     fun bindRange(port: RangePort) { range = port }
+    /** S48-9C dokunuş dikişi: `:app` `:remote`'un `LocalTap`'ini bağlar; bağlanana dek `NONE` (müşteri bilgisini açma kuralı yalnız Wolt'u öne getirir). */
+    @Volatile var tap: TapPort = TapPort.NONE
+        private set
+    fun bindTap(port: TapPort) { tap = port }
+    private var infoJob: Job? = null
+    /** S48-9C: müşteri bilgisini açma kuralı ([CustomerInfoRuntime]); `:app` ışıkta durmayı (`:map` gün motoru) ve tek telefon mu (`:link`) verir. */
+    fun bindCustomerInfo(ctx: Context, atLight: () -> Boolean, singlePhone: () -> Boolean) {
+        if (infoJob != null) return
+        val app = ctx.applicationContext
+        infoJob = CustomerInfoRuntime(app, flow(app), { tap }, atLight, singlePhone).start(scope)
+    }
     /**
      * S48-4 rota dikişi: `:app` bağlayana dek `NONE` (sipariş rotası açılmaz, rota durumu akışa gitmez). Rota durumu ([NavPort.route]) akışa
      * ([OrderFlow.navigation]: D9/M20 hedefi, yinelenen açma denetimi) gider; [OrderFlow.Env.openRoute] [NavPort.open]'a ana iş parçacığında. `:orders` `:map`'i tanımaz.

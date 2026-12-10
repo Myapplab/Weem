@@ -29,9 +29,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Uzaktan dokunuş servisi (REMOTE.md 2.3–2.4): okuma servisinden (`com.kuryelog.app.WatchService`) **ayrı** erişilebilirlik servisi;
- * yalnız dokunuş yetkisi var (`canPerformGestures`), ekran içeriği okumaz, olay dinlemez. Yalnız [RemoteHub]'ın verdiği, eşleşmiş
- * telefondaki kullanıcının dokunuşundan gelen parçaları oynatır (paylaşım açık ve izleyen doğrulanmışken); kendiliğinden hiçbir şeye
- * basmaz. Paylaşım açıkken ekranda oturum işareti: dokununca paylaşım biter. Cihazda doğrulanmadı.
+ * yalnız dokunuş yetkisi var (`canPerformGestures`), ekran içeriği okumaz, olay dinlemez. [RemoteHub]'ın verdiği, eşleşmiş
+ * telefondaki kullanıcının dokunuşundan gelen parçaları oynatır (paylaşım açık ve izleyen doğrulanmışken); S48-9C'den beri (kullanıcı
+ * kararı S48d) ayrıca [LocalTap]'in tek dokunuşunu/kaydırmasını: müşteri bilgisini açma ayarı açıksa, müşteriye yaklaşırken dururken
+ * Wolt'ta tanınan müşteri bölümüne (yoksa bir kez yukarı kaydırma). Kabul, ret ve teslim düğmelerine basmaz (kural `CustomerInfoOpener`).
+ * Paylaşım açıkken ekranda oturum işareti: dokununca paylaşım biter. Cihazda doğrulanmadı.
  */
 class TouchService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -92,7 +94,7 @@ class TouchService : AccessibilityService() {
 
     // --- dokunuş ---
 
-    /** [RemoteHub]'tan: parçayı sıraya koy; biri bitince öteki oynatılır (sürdürülen çizgi öncekinin bitmesini bekler). */
+    /** [RemoteHub]'tan ya da [LocalTap]'ten: parçayı sıraya koy; biri bitince öteki oynatılır (sürdürülen çizgi öncekinin bitmesini bekler). */
     internal fun play(part: GesturePart) = main.post {
         queue.addLast(part)
         next()

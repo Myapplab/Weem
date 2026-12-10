@@ -205,6 +205,10 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
             val micOk = com.kuryelog.app.orders.AudioRuntime.micGranted(ctx)
             PermLine(SetupText.MIC_AUDIO.get(lang), micOk) { ctx.safely { askMic.launch(Manifest.permission.RECORD_AUDIO) } }
         }
+        // S48-9C: dokunma servisi satırı yalnız "müşteri bilgisini Wolt'ta aç" açıkken ve tek telefonda; servis yoksa kural yalnız Wolt'u öne getirir.
+        if (linkRole == com.kuryelog.logic.link.LinkRole.OFF && Store.values(ctx).getBoolean(com.kuryelog.logic.orders.CustomerInfoOpener.KEY, false)) {
+            PermLine(SetupText.TOUCH_INFO.get(lang), com.kuryelog.app.orders.Orders.tap.ready()) { ctx.safely { CaptureStatus.openAccessibilitySettings(ctx) } }
+        }
         Info(SetupText.BATTERY_HELP.get(lang))
         // S48-3: arka plan sağlığı tek satırda; Xiaomi/POCO'da otomatik başlatma yönlendirmesi; otomatik vardiya başarısızsa uyarı.
         Info(Permissions.healthLine(s, lang))

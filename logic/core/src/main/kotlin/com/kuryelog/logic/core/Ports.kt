@@ -133,6 +133,24 @@ data class RangeBattery(
 data class RangeLeg(val km: Double, val minutes: Double, val wh: Double)
 
 /**
+ * S48-9C: başka uygulamada tek dokunuş ya da tek kaydırma (`:remote` `LocalTap` → ayrı dokunma servisi `TouchService`; `:app` bağlar).
+ * Ekran okuma servisi (`WatchService`) bunu görmez, dokunma yetkisi yoktur. Tek kullanıcı müşteri bilgisini açma kuralı
+ * (`CustomerInfoOpener`, kullanıcı kararı S48d); otomatik kabul yok. [ready] false iken (servis kapalı ya da uzaktan paylaşım sürüyor)
+ * hiçbir şey yapılmaz. Koordinatlar ekran pikseli; sonuç "verildi mi" (yapıldığı doğrulanmaz). `NONE` hiç dokunmaz.
+ */
+interface TapPort {
+    fun ready(): Boolean
+    fun tap(x: Int, y: Int): Boolean
+    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int): Boolean
+
+    object NONE : TapPort {
+        override fun ready() = false
+        override fun tap(x: Int, y: Int) = false
+        override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int) = false
+    }
+}
+
+/**
  * Bildirim (hepsi → `:core`; G4). Numara yalnız [NotificationIds] tablosundan; YolGo kökenli bildirimler [NotifyPolicy.TIMEOUT_MS]
  * sonra kalkar. Dokununca ne olacağı Android katmanının işi ([tapAction]: vardiya servisine gidecek eylem; null = uygulamayı aç).
  */

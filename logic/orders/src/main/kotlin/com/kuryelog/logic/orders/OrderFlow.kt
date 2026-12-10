@@ -1,6 +1,7 @@
 package com.kuryelog.logic.orders
 
 import com.kuryelog.logic.capture.CaptureSink
+import com.kuryelog.logic.capture.ScreenNode
 import com.kuryelog.logic.capture.CourierObservation
 import com.kuryelog.logic.capture.CourierParser
 import com.kuryelog.logic.capture.DeliveryDetails
@@ -293,8 +294,8 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     // ------------------------------------------------------------------ CaptureSink (ORDERS.md 4.3; CAPTURE.md 7.1)
     override fun onScreen(pkg: String, texts: List<String>, actions: List<String>, at: Long, source: String,
-                          spinner: Boolean, checked: Boolean?, parsed: CourierObservation) =
-        onScreen(pkg, texts, actions, at, source, parsed.complete, spinner, parsed, checked)
+                          spinner: Boolean, checked: Boolean?, parsed: CourierObservation, nodes: List<ScreenNode>) =
+        onScreen(pkg, texts, actions, at, source, parsed.complete, spinner, parsed, checked, nodes)
     override fun onClick(pkg: String, label: String, at: Long) = click(pkg, label, at)
     override fun onNotification(pkg: String, text: String, at: Long) = notification(pkg, text, at)
     override fun onNavigation(lines: List<String>, at: Long) = navigationText(lines, at)
@@ -302,7 +303,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     /** [parsed]: the caller's own [CourierParser.parse] of this very frame (`:capture` parses it first); the parser is pure, so it is reused. */
     @Synchronized fun onScreen(pkg: String, texts: List<String>, actions: List<String>, now: Long, source: String = "accessibility", complete: Boolean = true,
-                               spinner: Boolean = false, parsed: CourierObservation? = null, checked: Boolean? = null) {
+                               spinner: Boolean = false, parsed: CourierObservation? = null, checked: Boolean? = null, nodes: List<ScreenNode> = emptyList()) {
         if (!canRecordScreen()) return
         init()
         seen[pkg] = now
@@ -320,6 +321,8 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             .let { if (spinner) it.copy(deliverSpinner = true) else it }
             .let { CashPayment.attach(it, CashPayment.parse(pkg, texts, checked)) }
         PlatformTotals.fromStats(o)?.let { platformTotals(listOf(it), now) }
+        // S48-9C: son Wolt erişilebilirlik karesi (düğüm kutuları yalnız bellekte) müşteri bilgisini açma kuralına.
+        if (pkg in CourierParser.WOLT && source == "accessibility") woltFrame = CustomerInfoOpener.Frame.of(o, nodes, now)
         // D21: while an offer card is on screen the badge moves off Wolt's Decline (top right) and Accept/card (bottom).
         if (o.stage == ScreenStage.OFFER) offerVisibleUntil = now + OFFER_VISIBLE_MS
         else if (o.complete && o.stage != ScreenStage.UNKNOWN) offerVisibleUntil = 0L
@@ -689,6 +692,32 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         }
         return best
     }
+    private val infoOpener = CustomerInfoOpener()
+    private var woltFrame: CustomerInfoOpener.Frame? = null
+    /**
+     * S48-9C: müşteri bilgisini açma kuralının bir adımı (Android ev sahibi her saniye; [CustomerInfoOpener]). Ayar kapalıysa hiçbir şey.
+     * Android'den: [atLight] ışıkta bekleniyor, [singlePhone] 2 telefon modu kapalı, [weemFront] WEEM önde ve ekran açık/kilitsiz,
+     * [touchReady] dokunma servisi hazır, ekran boyutu. Her eylem `events.jsonl`'a içeriksiz yazılır (sipariş no, neden, mesafe).
+     */
+    @Synchronized fun customerInfoStep(now: Long, atLight: Boolean, singlePhone: Boolean, weemFront: Boolean, touchReady: Boolean,
+                                       screenW: Int = 0, screenH: Int = 0): CustomerInfoOpener.Action {
+        val enabled = env.prefs.getBoolean(CustomerInfoOpener.KEY, false)
+        val v = if (enabled) dropoff(now) else null
+        val a = infoOpener.step(now, CustomerInfoOpener.Input(enabled, env.prefs.getBoolean(CustomerInfoOpener.RETURN_KEY, true), singlePhone,
+            v?.key, v?.remainingM, atLight, v?.speedKmh?.takeIf { it < UNKNOWN_MOVING_KMH }, weemFront, woltFrame, touchReady, screenW, screenH))
+        if (a.kind == CustomerInfoOpener.Kind.NONE || v == null) return a
+        val j = JSONObject().put("trip", v.key.substringBefore(':')).put("reason", a.reason)
+        when (a.kind) {
+            CustomerInfoOpener.Kind.BRING_WOLT -> env.log.event("customer_info_open", j.put("remaining_m", v.remainingM?.toInt() ?: -1).put("light", atLight))
+            CustomerInfoOpener.Kind.TAP -> env.log.event("customer_info_tap", j.put("gesture", "tap").put("target", a.label))
+            CustomerInfoOpener.Kind.SCROLL_UP -> env.log.event("customer_info_tap", j.put("gesture", "scroll"))
+            CustomerInfoOpener.Kind.RETURN_WEEM -> env.log.event("customer_info_return", j)
+            else -> env.log.event("customer_info_skip", j)
+        }
+        return a
+    }
+    /** S48-9C: Android eylemi uygulayamadı (Wolt açılamadı, dokunuş verilemedi…): içeriksiz kayıt. */
+    @Synchronized fun customerInfoFailed(reason: String) { env.log.event("customer_info_skip", JSONObject().put("reason", reason)) }
     private val dropoffLogged = HashSet<String>()
     /** S48-9B ölçüm (içeriksiz): müşteriye eşik mesafesine girince teslim başına bir kez, 500 m'de not var mıydı / kısaltılmış mıydı / alanlar dolu muydu (evet-hayır ve sayı). */
     private fun dropoffMeasure(now: Long) {

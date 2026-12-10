@@ -165,6 +165,10 @@ enum class Text(override val tr: String, override val az: String) : Bilingual {
     OSET_CARD_SIZE_ASK("Müşteri kartı boyutu (eski kartın yüzdesi)", "Müştəri kartının ölçüsü (köhnə kartın faizi)"),
     OSET_DROPOFF("Müşteri bilgi kartı: kaç metre kala", "Müştəri məlumat kartı: neçə metr qalanda"),
     OSET_DROPOFF_ASK("Müşteriye kalan mesafe (metre)", "Müştəriyə qalan məsafə (metr)"),
+    OSET_INFO_OPEN("Müşteri bilgisini Wolt'ta aç", "Müştəri məlumatını Wolt-da aç"),
+    OSET_INFO_OPEN_NOTE("Müşteriye 500 m kala, ışıkta ya da dururken WEEM önündeyse Wolt'u öne getirir ve müşteri bölümüne bir kez dokunur (bulamazsa bir kez yukarı kaydırır). Teslim başına bir kez; kabul, ret ve teslim düğmelerine basmaz. Dokunma için \"WEEM uzaktan dokunuş\" erişilebilirlik servisi açık olmalı; yoksa yalnız Wolt öne gelir.",
+        "Müştəriyə 500 m qalanda, işıqda və ya dayananda WEEM öndədirsə Wolt-u önə gətirir və müştəri bölməsinə bir dəfə toxunur (tapmasa bir dəfə yuxarı sürüşdürür). Hər çatdırılmada bir dəfə; qəbul, imtina və təhvil düymələrinə basmır. Toxunma üçün \"WEEM uzaktan dokunuş\" əlçatanlıq xidməti açıq olmalıdır; yoxdursa yalnız Wolt önə gəlir."),
+    OSET_INFO_RETURN("Hareket edince WEEM'e dön", "Hərəkət edəndə WEEM-ə qayıt"),
     // S48-8: varışta ses kaydı (varsayılan kapalı; açarken tek seferlik uyarı).
     OSET_AUDIO("Varışta ses kaydı", "Çatanda səs yazısı"),
     OSET_AUDIO_RESTAURANT("Restoranda kaydet", "Restoranda səsi yaz"),
