@@ -81,6 +81,14 @@ object AudioRuntime {
             val keep = AudioSettings.read(Store.values(ctx)).retentionDays
             worker.execute { Store.guarded(ctx, "audio_prune") { files(ctx).prune(LogTime.day(now, java.time.ZoneId.systemDefault()), keep) } }
         }
+        if (!transcribing && AudioSchedule.transcribeNow(charging(ctx), g.shiftOn, rule.active != null || AudioService.recording)) {
+            transcribing = true
+            worker.execute {
+                val next = Store.guarded(ctx, "audio_pending") { files(ctx).pending().firstOrNull() }
+                if (next == null) transcribing = false
+                else AudioTranscriber.run(ctx, next) { transcribing = false }
+            }
+        }
         return g.shiftOn
     }
 

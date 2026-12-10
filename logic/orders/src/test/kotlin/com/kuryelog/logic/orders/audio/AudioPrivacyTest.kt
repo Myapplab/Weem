@@ -20,12 +20,21 @@ class AudioPrivacyTest {
     }
 
     @Test fun audioCodeUsesNoNetwork() {
-        assertTrue(audioSources.map { it.name }.containsAll(listOf("AudioRule.kt", "AudioFiles.kt", "AudioRuntime.kt", "AudioService.kt")))
+        assertTrue(audioSources.map { it.name }.containsAll(listOf("AudioRule.kt", "AudioFiles.kt", "AudioRuntime.kt", "AudioService.kt", "AudioTranscriber.kt")))
         val banned = Regex("""\bjava\.net\.|\bjavax\.net\.|\bokhttp3?\b|\bandroid\.net\.|\bio\.ktor\b|\bretrofit2?\b|\bWebView\b|""" +
             """\bURLConnection\b|\bSocket\b|\bInetAddress\b|\bURL\(|\bCronet|\bDownloadManager\b|\bUri\.parse\("http""")
         val bad = audioSources.flatMap { f -> code(f).withIndex().filter { banned.containsMatchIn(it.value) }.map { "${f.name}:${it.index + 1}: ${it.value.trim()}" } }
         assertEquals(emptyList<String>(), bad)
         assertFalse(RepoSource.text("orders/src/main/AndroidManifest.xml").contains("android.permission.INTERNET"))
+    }
+
+    @Test fun recognizerIsOnDeviceOnly() {
+        val t = RepoSource.text("orders/src/main/kotlin/com/kuryelog/app/orders/AudioTranscriber.kt")
+        assertTrue(t.contains("SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)"))
+        assertTrue(t.contains("EXTRA_PREFER_OFFLINE, true"))
+        assertFalse(Regex("""SpeechRecognizer\.createSpeechRecognizer\(""").containsMatchIn(t))
+        // Başarısızlıkta metin uydurulmaz: dizine yalnız "none".
+        assertTrue(t.contains("AudioIndex.NONE"))
     }
 
     @Test fun audioFilesLiveOutsideTheDayLogs() {
