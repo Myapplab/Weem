@@ -137,6 +137,26 @@ object Scooter {
     /** Önceki bir taramada bulunan harici batarya kartları ("06"); bulunana dek "". */
     fun externalBattery(ctx: Context): String = LoggerPreferences.get(ctx).getString("external_bms_boards", "") ?: ""
 
+    /**
+     * S47 B2b: kayıtlı harici batarya kartını unutur (`external_bms_boards = ""`; anahtar adı aynı, boş değer geçerli). S46 gereği paket takılıysa sonraki
+     * bağlantıda kendiliğinden yeniden bulunur. Yalnız bağlantı boştayken; bağlantı açıksa hiçbir şey yazmaz ve false döner.
+     */
+    fun forgetExternalBattery(ctx: Context): Boolean {
+        if (active) return false
+        LoggerPreferences.get(ctx).edit().putString("external_bms_boards", "").apply()
+        return true
+    }
+
+    /** Harici paketin yüzdesinin okunmadığı ilk an (`SystemClock.elapsedRealtime`); bağlantı yoksa ya da yüzde taze ise null. Servis her karede yazar. */
+    @Volatile var extQuietSinceMono: Long? = null
+        internal set
+
+    /** Scooter sekmesinin harici paket "okunmuyor" notu ([ScooterPanel.packQuietNote]); gösterilecek bir şey yoksa null. */
+    fun packQuietNote(ctx: Context, lang: Lang): String? {
+        val f = frame
+        return ScooterPanel.packQuietNote(externalBattery(ctx), f?.extBatteryPct != null, extQuietSinceMono, SystemClock.elapsedRealtime(), lang)
+    }
+
     /** Bir kerelik harici batarya taraması sonraki bağlantıda çalışacak. */
     fun externalProbePending(ctx: Context): Boolean = LoggerPreferences.get(ctx).getBoolean("battery_probe", false)
 
