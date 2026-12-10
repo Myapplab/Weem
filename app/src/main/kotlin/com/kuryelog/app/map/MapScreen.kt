@@ -283,7 +283,18 @@ private fun LiveMap(
             }
         }
     }
-    val markers = remember(routeMarkers, poiMarkers) { routeMarkers + poiMarkers }
+    // S48-7: süren ışık beklemesinin yerinde nabız atan işaret; nabız adımı yalnız ışık bekleme sürerken (≈225 ms) değişir.
+    val lightAt = day.lightAt
+    val pulseStep by produceState(0, lightAt != null && visible) {
+        if (lightAt == null || !visible) { value = 0; return@produceState }
+        while (true) {
+            value = LightWaitPulse.stepAt(SystemClock.elapsedRealtime())
+            delay(LightWaitPulse.PERIOD_MS / LightWaitPulse.STEPS)
+        }
+    }
+    val markers = remember(routeMarkers, poiMarkers, lightAt, if (lightAt == null) 0 else pulseStep) {
+        if (lightAt == null) routeMarkers + poiMarkers else routeMarkers + poiMarkers + LightWaitPulse.marker(lightAt, pulseStep)
+    }
     // S47 C1b: kazanç haritası. Toplamlar arka planda (EarningsHeatStore); katman yalnız açıkken hesaplanır/çizilir, kapalıyken harita aynı.
     // Konum (fix başına) burada okunmaz: öneri döngüsü kendi korutininde örnekler (rememberEarningsHint); ekran yalnız metin değişince yeniden oluşur.
     val heat = remember { Economics.heat(ctx) }
