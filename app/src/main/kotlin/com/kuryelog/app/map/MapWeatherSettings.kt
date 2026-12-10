@@ -142,6 +142,7 @@ fun MapSettingsScreen(
             ListRow(Str.HOME_TITLE.get(lang), Modifier.testTag("open-home"), subtitle = Str.HOME_OPEN.get(lang), icon = WeemIcons.Home, chevron = true, onClick = onHome)
         }
         MapDataSection(lang)
+        ExternalPackSection(lang)
         MapsKeySection(lang)
         SettingsGroup(null, Modifier.padding(top = WeemSpace.xxl), dividerInset = 70.dp) {
             ListRow(ApiText.OPEN.get(lang), Modifier.testTag("open-api-settings"), icon = WeemIcons.Key, chevron = true, onClick = { api = true })

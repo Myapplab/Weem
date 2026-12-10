@@ -157,7 +157,7 @@ Geçiş yalnız WEEM 1.0 ile (S31: sıfırdan, eski kayıtlar taşınmaz).
 - Süre uzun ve WEEM 1.0 tüm ilk sürüm özellikleriyle geliyor → iş telefonundaki geçiş geç olur. Önlem: her aşama gölge modda sahada.
 - İkinci harita görünümü (Y2) ve uzaktan kullanım (N2) ek iş; Android 14+ ekran yakalama onayı, Play Protect, Xiaomi arka plan kısıtları.
 - Yeniden yazımda sahada düzeltilmiş durumların kaçması → testler ve gölge mod karşılaştırması.
-- Harici batarya enerjisi hâlâ ölçülmüyor (açık sorun).
+- Harici batarya enerjisi hâlâ ölçülmüyor (açık sorun). S47 B2a: kalan enerji ve menzil (N5, Y9) artık iki paketin toplamı (ikinci paket kapasitesi ayarı, varsayılan 468 Wh, doğrulanmadı); "ölçülüyor" ancak saha kaydıyla (K5) söylenir.
 - **Y12 sıfırdan öğrenir (S3):** YolGo'da öğrenilmiş yol puanları ve ters yön oranları taşınmaz; ilk haftalarda WEEM rotaları YolGo'dan farklı olabilir (A6.10'da fark bu nedenle açıklanır).
 - **YolGo verisinin taşınması (S1):** ayarlar, sokak kararları, ışıklar, POI düzeltmeleri, görevler için dışa aktarma yok ve eski YolGo'ya ek yapılmayacak → bunlar WEEM'de yeniden girilir ya da öğrenilir (geçişte kullanıcı işi).
 - **Şartname eksikleri:** çok ajanlı okuma usage nedeniyle yarıda kaldı; Sürüş Paneli (S1–S8) ve Y1, Y2, Y4, Y8, Y10, Y15–Y19, Y21, R4, R12–R15, R18 için ayrıntılı bulgu yok → ilgili aşamanın şartname görevi (A3.1, A5.1, A6.1) bunları tam çıkarır. Bu görevler sıralı ve tek ajanla (usage) planlandı. Durum (17 Ekim): A3.1 `CAPTURE.md`/`ORDERS.md` ve A5.1 `SCOOTER.md` (S1–S8, R14) yazıldı; kalan A6.1.

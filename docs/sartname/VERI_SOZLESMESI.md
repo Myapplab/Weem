@@ -167,7 +167,7 @@ Anahtarların anlamı WEEM `:map` ayarları için başvurudur; değerler WEEM'de
 
 | Anahtar | İçerik | WEEM (S1) |
 |---|---|---|
-| `settings.v1` | JSON AppSettings: araç `g3`, enerji katsayıları (`flatWhPerM` 0.0135, `climbWhPerM` 0.38 …), hızlar (`flatKmh` 28.5, `climbKmh` 18.5, `walkKmh` 4.5), eğim/batarya eşikleri, **ev**, `lang`, `lightMaxM` … | yeniden girilir |
+| `settings.v1` | JSON AppSettings: araç `g3`, enerji katsayıları (`flatWhPerM` 0.0135, `climbWhPerM` 0.38 …), hızlar (`flatKmh` 28.5, `climbKmh` 18.5, `walkKmh` 4.5), eğim/batarya eşikleri, **ev**, `lang`, `lightMaxM` … WEEM yeni alan `externalPackWh` (double · 468, 0–3000; S47 B2a, `MAP.md` 14.2) | yeniden girilir |
 | `streets.approved`, `streets.blocked`, `streets.steep`, `streets.names`, `streets.hours.v1`, `streets.blocked.legacy.v1`, `streets.blocked.migrated.v2` | sokak kararları (Y8) | yeniden girilir |
 | `streets.bikeway.v1` | elle bisiklet yolları `wayId\|ad` (Y15) | yeniden girilir |
 | `lights.v1` | ışık veritabanı (Y11) | yeniden girilir |
