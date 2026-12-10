@@ -31,6 +31,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      # S47-A1: Robolectric android-all jar'ları (~/.m2) önbellekte; test içinde indirme hatası ("Failed to fetch maven artifact") CI'yı düşürüyordu.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Android SDK
         run: bash tools/setup-android-sdk.sh
       - name: Kimlik betiği (kabuk sözdizimi)
