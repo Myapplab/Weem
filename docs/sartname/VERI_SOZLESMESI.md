@@ -264,6 +264,7 @@ Uygulamanın özel deposunda, ek şifresiz (öteki kayıtlar gibi); yedeğe ve d
 | `files/map/weather.json` | hava önbelleği (öneri; YolGo `duzyol_weather` → `report`) | `MAP.md` 10.11 |
 | `files/map/logs/` | sürüş günlüğü `YYYY-MM-DD.jsonl`, sürüşler `…_ride_<ms>.jsonl`, gün raporu `…_HHMM.gun.json` (eski `….gun.json` okunur), rota kaydı `…_route_<ms>.json` (`duzyol-route-v1`); adlar ve biçimler 7.3 ile aynı; dışa aktarma `duzyol-journal-v1` | `MAP.md` 12.2–12.6 |
 | `files/TeklifVeriSeti/<gün>/…`, ZIP `WEEM_teklif_<klasör>.zip` | teklif veri seti (`:orders`; `yolgo-poll.jsonl` hariç YolGo ile aynı dosyalar; ZIP adı metin onayı M-13-1) | `MAP.md` 13.2, 13.7, 13.11 |
+| `files/TeklifVeriSeti/<gün>/between.jsonl`, kökte `.between-open.json` | S48-11 siparişler arası satırlar (bitiş günü; koordinat 5 ondalık, ev 150 m maskeli, müşteri/adres yok) ve açık aralığın geçici durumu (mühre girmez) | `MAP.md` 13.22 |
 
 Tam dosya yazımı `.tmp` + `rename`, ekleme dosyaları ekleme kipinde; okunamayan JSON silinmez, `<ad>.damaged-<ms>` olarak saklanır (`MAP.md` 14.4). Android yedeğine (1) ve haftalık şifreli yedeğe (S22) bugün girmez (soru `MAP.md` 17.1 #15).
 
