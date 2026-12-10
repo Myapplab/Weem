@@ -1,5 +1,9 @@
 package com.kuryelog.app
 
+import android.Manifest
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import com.kuryelog.app.core.Store
 import com.kuryelog.app.ui.Banner
 import com.kuryelog.app.ui.BtnKind
+import com.kuryelog.app.orders.AudioRuntime
 import com.kuryelog.app.ui.CheckRow
+import com.kuryelog.app.ui.ConfirmDialog
 import com.kuryelog.app.ui.ListRow
 import com.kuryelog.app.ui.RadioRow
 import com.kuryelog.app.ui.SettingsGroup
@@ -52,6 +58,7 @@ import com.kuryelog.logic.orders.CustomerCard
 import com.kuryelog.logic.orders.DropoffCard
 import com.kuryelog.logic.orders.OrderSettings
 import com.kuryelog.logic.orders.RestaurantBubble
+import com.kuryelog.logic.orders.audio.AudioSettings
 
 /**
  * Daha fazla → Siparişler ayarları (A4.2, S20 (b); RS `renderSettings` "Özel ayarlar"): filo komisyonu (platform başına), ekran ve kart
@@ -73,6 +80,7 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
     // `version` her yazıdan sonra artar; değerler Compose durumundan değil tercihlerden okunur.
     val values = remember(version) { Store.values(ctx) }
     fun write(map: Map<String, Any?>) { ctx.safely { Store.values(ctx).put(map); version++ } }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { version++ }
 
     SubScreen(Str.OSET_TITLE.get(lang), Str.BACK.get(lang), onBack, spacing = 0.dp) {
         // Sayı düzenleme ekranın içinde açılır (pencere değil): hem telefonda klavyeyle birlikte rahat görünür hem de Robolectric testinde çizilir.
@@ -127,6 +135,23 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
             })
         }
 
+        // S48-8: varışta ses kaydı; varsayılan kapalı, ilk açılışta yasal uyarı + onay, sonra mikrofon izni.
+        val audio = AudioSettings.read(values)
+        fun audioSwitch(key: String, on: Boolean) {
+            if (!on) write(mapOf(key to false))
+            else if (!AudioSettings.consented(values)) dialog = Dialog.AudioConsent(key)
+            else { write(mapOf(key to true)); if (!AudioRuntime.micGranted(ctx)) askMic.launch(Manifest.permission.RECORD_AUDIO) }
+        }
+        SettingsGroup(Str.OSET_AUDIO.get(lang), footer = Str.OSET_AUDIO_NOTE.get(lang).format(AudioRuntime.root(ctx).path)) {
+            SwitchRow(Str.OSET_AUDIO_RESTAURANT.get(lang), audio.restaurant, { audioSwitch(AudioSettings.RESTAURANT, it) }, icon = WeemIcons.Restaurant, tag = "audio_restaurant")
+            SwitchRow(Str.OSET_AUDIO_CUSTOMER.get(lang), audio.customer, { audioSwitch(AudioSettings.CUSTOMER, it) }, icon = WeemIcons.Person, tag = "audio_customer")
+            ValueRow(Str.OSET_AUDIO_RETENTION.get(lang), audio.retentionDays.toString(), {
+                dialog = Dialog.Choice(Str.OSET_AUDIO_RETENTION_ASK.get(lang), AudioSettings.RETENTION_CHOICES, audio.retentionDays, "") { write(mapOf(AudioSettings.RETENTION_DAYS to it)) }
+            }, icon = WeemIcons.Schedule)
+            ListRow(Str.OSET_AUDIO_DELETE.get(lang), Modifier.testTag("audio_delete"), icon = WeemIcons.Delete, iconTone = WTone.DANGER, titleTone = WTone.DANGER,
+                onClick = { dialog = Dialog.AudioDelete })
+        }
+
         val targets = Store.targets(ctx)
         SettingsGroup(Str.OSET_APPS.get(lang)) {
             if (targets.isEmpty()) ListRow(Str.OSET_APPS_NONE.get(lang), icon = WeemIcons.Warning, iconTone = WTone.DANGER, titleTone = WTone.DANGER)
@@ -149,6 +174,24 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
             WButton(Str.CANCEL.get(lang), { dialog = null }, kind = BtnKind.TEXT, fill = true)
         }
         Dialog.Apps -> AppsDialog(lang) { saved -> dialog = null; if (saved) version++ }
+        is Dialog.AudioConsent -> ConfirmDialog(
+            title = Str.OSET_AUDIO_CONSENT_TITLE.get(lang), text = Str.OSET_AUDIO_CONSENT.get(lang), confirm = Str.OSET_AUDIO_CONSENT_OK.get(lang),
+            dismiss = Str.CANCEL.get(lang), confirmTag = "audio_consent_ok",
+            onConfirm = {
+                write(mapOf(AudioSettings.CONSENT_AT to System.currentTimeMillis(), d.key to true)); dialog = null
+                if (!AudioRuntime.micGranted(ctx)) ctx.safely { askMic.launch(Manifest.permission.RECORD_AUDIO) }
+            },
+            onDismiss = { dialog = null },
+        )
+        Dialog.AudioDelete -> ConfirmDialog(
+            title = Str.OSET_AUDIO_DELETE.get(lang), text = Str.OSET_AUDIO_DELETE_ASK.get(lang), confirm = Str.OSET_AUDIO_DELETE_OK.get(lang),
+            dismiss = Str.CANCEL.get(lang), danger = true, confirmTag = "audio_delete_ok",
+            onConfirm = {
+                dialog = null
+                ctx.safely { val n = AudioRuntime.files(ctx).deleteAll(); Toast.makeText(ctx, Str.OSET_AUDIO_DELETED.get(lang).format(n.toString()), Toast.LENGTH_SHORT).show() }
+            },
+            onDismiss = { dialog = null },
+        )
     }
 }
 
@@ -156,6 +199,8 @@ private sealed interface Dialog {
     class Number(val title: String, val initial: String, val min: Double, val max: Double, val clearable: Boolean, val save: (Double?) -> Unit) : Dialog
     class Choice(val title: String, val choices: List<Int>, val current: Int, val unit: String = "%", val save: (Int) -> Unit) : Dialog
     data object Apps : Dialog
+    class AudioConsent(val key: String) : Dialog
+    data object AudioDelete : Dialog
 }
 
 /** 12.5 → "12.5", 90.0 → "90" (gereksiz sıfır yok). */

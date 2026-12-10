@@ -34,6 +34,7 @@ Ayrıntılı alan listeleri ve satır başvuruları: `docs/sartname/bulgular/` (
 | `.HomeShareActivity` | exported, action `com.kuryelog.app.action.SHARE_HOME` (yalnız `az.duzyol.app`) | RS manifest:89-95 | kalkar (tek uygulama) |
 | `.TipAmountActivity`, `.PocketCashActivity` | exported=false, excludeFromRecents (bahşiş/nakit penceresi) | RS manifest:97-104 | Compose diyalog; ad serbest |
 | `.PocketCashReceiver`, `.CashTipReceiver` | exported=false (bildirim "Yanıtla") | RS manifest:105-110 | ad serbest |
+| `com.kuryelog.app.orders.AudioService`, `.AudioStartActivity` (yeni, S48-8) | servis exported=false, `foregroundServiceType="microphone\|shortService"` (varışta ses kaydı; shortService yalnız Android 14+ reddinde çökmeden kapanmak için); etkinlik exported=false, arayüzsüz ("Kaydı başlat" dokunuşu) | — | yeni (`:orders`) |
 | `<queries>` | package `az.duzyol.app`; MAIN/LAUNCHER intent (uygulama listesi) | RS manifest:14-24 | `az.duzyol.app` gerekmez (S1: içe aktarma paylaşılan dosyadan) |
 | `az.ninebot.logger.DashboardActivity`, `.MainActivity` | exported=false, "Sürüş Paneli" | NB manifest:20-21 | Scooter sekmesi |
 | `az.ninebot.logger.RecordingService` | exported=false, `foregroundServiceType="location\|connectedDevice"` | NB manifest:22 | tür aynı; ad serbest |
@@ -56,6 +57,7 @@ Ayrıntılı alan listeleri ve satır başvuruları: `docs/sartname/bulgular/` (
 | `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` (+ `BLUETOOTH`/`_ADMIN` maxSdk 30), feature `bluetooth_le` required=false | — | var | — | var |
 | `SYSTEM_ALERT_WINDOW` | — | var (yüzen panel) | var | var |
 | `ACTIVITY_RECOGNITION` | — | — | var | **var** (A10.4c, kullanıcı kararı SORU-Y13-1, 22 Ekim): yalnız `:map` bildirir (Y13 adım dedektörü); "Ölçüm ve kalibrasyon" ekranından istenir, verilmezse ölçüm sensör + GPS ile sürer |
+| `RECORD_AUDIO`, `FOREGROUND_SERVICE_MICROPHONE` | — | — | — | **var** (S48-8, karar S48b/S48f): yalnız `:orders` bildirir; ayar varsayılan kapalı, açarken yasal uyarı + onay; izin yoksa kayıt sessizce yok. İzinler kartında "Mikrofon" satırı yalnız ayar açıkken |
 | 2 telefon / uzaktan | — | — | — | A8.1: `ACCESS_NETWORK_STATE` (`yeni`; taşıma `INTERNET` + `BLUETOOTH_CONNECT` ile; klasik Bluetooth olduğundan `BLUETOOTH_ADVERTISE` ve `NEARBY_WIFI_DEVICES` gerekmez, S23). targetSdk 37'de `ACCESS_LOCAL_NETWORK` (Android 17). A8.2/A9'da: `CAMERA` (QR), `FOREGROUND_SERVICE_MEDIA_PROJECTION` |
 
 ## 4. Sağlayıcılar, intent'ler, URI'ler (iki uygulama sözleşmesi)
@@ -117,6 +119,9 @@ Bugünkü mesajlar (alan alan: `bulgular/X_protocol.md` P1–P11; WEEM'deki kar�
 | `shiftOdoLastAt` | Long ms | `CORE` 1.4 | `:scooter` · A5 |
 | `economics.kwhPrice`, `economics.chargeEfficiencyPct`, `economics.dailyGoalAzn` | Float (yok: maliyet yok sayılır / %90 / hedef yok) | **yeni** (A4.2, S8): kWh fiyatı ₼, şarj verimi %, günlük net hedef ₼ | `:economics` · A4.2 (`NetSettings`) |
 | `economics.share` | Bool | YolGo'ya paylaşım anahtarı | **kalkar** (S7; okunmaz, silinmez) |
+| `audio.restaurant`, `audio.customer` | Bool (false) | **yeni** (S48-8): varışta restoranda / müşteride ses kaydı; `audio.consentAt` yoksa kapalı sayılır | `:orders` · S48-8 |
+| `audio.retentionDays` | Int (30; yalnız 7/30/90) | **yeni** (S48-8): ses kayıtlarının saklama günü | `:orders` · S48-8 |
+| `audio.consentAt` | Long ms (0) | **yeni** (S48-8): yasal uyarının onaylandığı an | `:orders` · S48-8 |
 
 `home.ui.*` tercih değildir (Activity durum paketi, 2.2). `pocket_cash`, `cash_received` bildirim yanıt (`RemoteInput`) anahtarlarıdır, tercih değil.
 
@@ -246,6 +251,16 @@ Dışa aktarma ZIP'i `NinebotLogger-<ms>.zip`: `manifest.json` (`schema` 1, `app
 | `files/surface-v2/` (`observations.jsonl`, `metadata.json`, `decisions.jsonl`, `history.json`, `<k>.unreadable.jsonl`, `WEEM-surface-diagnostics.json`), `files/road-calibration-v1/<id>.json` (+ `WEEM-yol-kalibrasyonu.json`) | Y13/Y14 | evet (A10.4b, `MAP.md` 18; ham tanı kaydı `files/surface-raw-v2/<gün>-<boot>-<dakika>.jsonl`, son 10 dk, varsayılan kapalı, tercih `surface.raw.debug`; A10.4c) |
 | `files/road-quality-v1/<profilId>.jsonl` (+ `<profilId>.unreadable.jsonl`) | S48-6 yol kalitesi: 5 m hücre geçişleri, kesinleşmiş kısımlar (yalnız eklemeli) | yeni (WEEM; `MAP.md` 18.5); dışa aktarım yok, müşteri verisi yok |
 
+### 7.3b WEEM varışta ses kayıtları `noBackupFilesDir/audio/` — WEEM: **yeni** (S48-8, karar S48b/S48f)
+
+| Yol | İçerik |
+|---|---|
+| `audio/<YYYY-MM-DD>/audio.jsonl` | dizin, yalnız ekler: `{"type":"recording","trip","part":"restaurant\|customer","start_ms","end_ms","duration_s","reason","engine"}` ve `{"type":"transcript","trip","part","engine":"android_on_device","lang","transcript":"done\|none"[,"why"]}`; **metin yazılmaz**; transcript satırı yoksa durum `pending` |
+| `audio/<YYYY-MM-DD>/<sipariş>/restaurant.m4a`, `customer.m4a` | ses (mono 16 kHz AAC, 32 kb/sn); sipariş kimliği klasör adında yalnız `[A-Za-z0-9_-]` |
+| `audio/<YYYY-MM-DD>/<sipariş>/restaurant.txt`, `customer.txt` | cihaz üstü tanıyıcının metni; tanıma başarısızsa dosya yok |
+
+Gün kayıtlarının (`files/logs`) dışında: tam yedek, gün paketi, şifreli yedek, analiz ZIP'i, veri seti ve 2 telefon / uzaktan kullanım yüklerine **girmez** (`BackupFiles.logNames` izin listesi; `AudioIndexTest`, `AudioPrivacyTest`, `PrivacyAuditTest`). Saklama süresi (`audio.retentionDays`) dolan gün silinir; "Tüm ses kayıtlarını sil" yalnız gün klasörlerini siler. `orders.jsonl` şeması değişmez. `events.jsonl`'e yalnız `audio_start_blocked`, `audio_start_failed`, `audio_failed`, `audio_storage_full` (`part`, `why`; sipariş kimliği ve içerik yok).
+
 ### 7.4 WEEM 2 telefon kuyruğu `files/link/` — WEEM: **yeni** (A8.2, `LINK.md` 3.7–3.8, 3.12)
 
 | Yol | İçerik |
@@ -293,6 +308,8 @@ Tam dosya yazımı `.tmp` + `rename`, ekleme dosyaları ekleme kipinde; okunamay
 ### 8.2 WEEM kuralı (A2.4)
 
 Tek tablo `:core` `NotificationIds` (tam tablo `CORE.md` 3.3): her bildirim sabit numara ya da ayrılmış, çakışmayan aralık; test çakışmayı reddeder. Eski numaralar korunur; iki değişiklik: ekran okuma uyarısı **5103 → 5104** (5103 H4 vardiya kesintisinde kalır), nakit bahşiş **4000 + (h & 0xFFF) → 10000 + (h & 0xFFF)** (10000–14095). 7400 (YolGo gün kaydı servisi) kullanılmaz: vardiya servisiyle (1) birleşir. 7401 (YolGo veri seti servisi, `DATASET_FGS`) de kullanılmaz: veri seti `:orders`'ın teklif akışında, servissiz (A6.1; `MAP.md` 13.11). Aşama 6 numaraları ve kanalları `MAP.md` 14.6 (öneri: 7402 `NAV_ONLY_FGS`, kanal `navigation`, SORU-N4). Gün sonu iptali aralık değil açık liste. Kanal kimlikleri aynı kalır (kullanıcının kanal ayarları kanal kimliğine bağlı); yeni kanallar `yeni`.
+
+**S48-8 (yeni):** 7408 `AUDIO_FGS` (kanal `audio_recording` "Ses kaydı sürüyor", LOW, ongoing; kayıt sürerken), 7409 `AUDIO_ALERT` (kanal `audio_alert` "Ses kaydı uyarısı", HIGH, 10 dk: "Kaydı başlat" ya da yer yok).
 
 **A9.1 (yeni):** 7404 `REMOTE_FGS` (kanal `remote` "Uzaktan kullanım", DEFAULT; ekran paylaşımı servisi, ongoing, "Bitir"), 7405 `REMOTE_ASK` (aynı kanal, 60 sn; öteki telefon ekranı görmek istiyor). Uzaktan kullanım kalıcı veri yazmaz (anahtarlar yalnız bellekte; `REMOTE.md` 1.3). A9.2: yeni bildirim yok; oturum işareti erişilebilirlik üst penceresi (`TouchService`, `REMOTE.md` 2.4); dokunuş kaydedilmez.
 

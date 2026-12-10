@@ -321,6 +321,8 @@ private fun TripCardView(screen: OrdersScreen, src: OrdersSource, tc: TripCard, 
     val ctx = LocalContext.current
     var action by remember { mutableStateOf<TripAction?>(null) }
     CardView(tc.card, footer = {
+        // S48-8: varışta ses kayıtları (yalnız bu telefonda; yoksa çizilmez).
+        AudioRecordings(tc.tripId)
         for (a in tc.actions) WButton(
             a.label,
             { if (a is TripAction.CustomerCard) { src.showCustomerCard(tc.tripId); onChanged() } else action = a },

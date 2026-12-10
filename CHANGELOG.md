@@ -1,6 +1,7 @@
 # Değişiklik günlüğü
 
 ## Unreleased
+- Varışta ses kaydı (S48-8; cihazda denenmedi): Siparişler ayarlarında açılırsa (varsayılan kapalı, uyarı + onay) restorana/müşteriye varınca kendiliğinden kayıt (alış/teslim, 150 m ya da 10/5 dk'da biter, sürerken bildirim); şarjda ya da vardiya sonunda internetsiz metne dökme; sipariş kartında oynat + metin; dosyalar yalnız telefonda, 30 gün (7/30/90) sonra silinir, dışa aktarma/yedek/2. telefona gitmez.
 - Yol kalitesi (S48-6; cihazda denenmedi): sokaklar 5 m parçalarla ölçülür, her parça 3 geçişte kesinleşir, benzer (%15) komşular tek kısım; puan en iyi/en kötü yolunuza göre (1–10), 1 km ölçülmeden rota ve harita etkilenmez; önündeki yol ölçülmüşse sensörler pil için kapanır; sokak ekranında kısımlar ve "Bu sokağı yeniden ölç"; elle yol kalibrasyonu kaldırıldı.
 - Siparişler arası kayıt (S48-11; cihazda denenmedi): veri setine `between.jsonl` — sipariş bitişinden sonraki kabule kadar konum izi (seyrek), km, bekleme/hareket, çevrimiçi süre, boost, hava ve sonraki teklif; ev çevresi gizli, müşteri bilgisi yok.
 - Eve dön uyarısı (S48-16; cihazda denenmedi): harici batarya bitip ana batarya %50'ye inince haritada "eve dön?" (siparişteyken teslimden sonra); Harita ayarlarında aç/kapa.

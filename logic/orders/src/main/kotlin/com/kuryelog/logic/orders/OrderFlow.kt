@@ -111,6 +111,9 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         fun askPocketCash(shiftStartMs: Long) {}
         /** E14/E16: bildirim 12 (`DeliveryReminder.notify`, Android); [update] true = sessiz güncelleme. Pencereler [reminder]'ı okur. */
         fun notifyReminder(reminder: Reminder, update: Boolean = false) {}
+        /** S48-8: ses kaydı kuralına giden sipariş olayı ([com.kuryelog.logic.orders.audio.AudioRule.EVENTS]) ve varışta mekânın koordinatı
+         *  ([lat]/[lon], bilinmiyorsa null). Kilit altında çağrılır: Android tarafı işi kendi iş parçacığına bırakır. */
+        fun audioEvent(e: CoreEvent, lat: Double?, lon: Double?) {}
     }
 
     val core = DeliveryCore()
@@ -516,11 +519,21 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             if (e.type == "offer") { offerCount++; lastOfferAt = e.at; seenOffers[e.pkg] = (seenOffers[e.pkg] ?: 0) + 1 }
             env.log.locJson()?.let { j.put("loc", it) }; j.put("phone_battery_pct", env.phoneBattery())
             env.log.append(ORDERS_FILE, j.toString())
+            if (e.type in com.kuryelog.logic.orders.audio.AudioRule.EVENTS) audioEvent(e, trip)
             // K32: a delivered cash order (real or K34-inferred) asks how much cash was received, once per trip (no answer yet): an
             // unverified delivery's later real signal or Finances cash row (D3) does not ask again.
             if ((e.type == "delivered" || e.type == "delivered_inferred") && trip != null && CashTips.shouldAsk(trip) && cashTipFor(trip) == null &&
                 cashAsked.add(trip.id)) runCatching { env.askCashTip(trip) }
         }
+    }
+    /** S48-8: varış olayında mekânın (restoran: açık alış; müşteri: şimdiki müşteri) koordinatı ile ses kuralına; hata akışı bozmaz. */
+    private fun audioEvent(e: CoreEvent, trip: TripRecord?) = runCatching {
+        val place = when (e.type) {
+            com.kuryelog.logic.orders.audio.AudioRule.RESTAURANT_ARRIVED -> trip?.let { t -> t.pickups.indexOfLast { it.pickedAt == null }.takeIf { it >= 0 }?.let { venueOf(t, it) } }
+            com.kuryelog.logic.orders.audio.AudioRule.CUSTOMER_ARRIVED -> trip?.let { t -> t.customers[t.currentCustomer]?.let { customerCoord(t, it) } }
+            else -> null
+        }
+        env.audioEvent(e, place?.lat, place?.lon)
     }
     /** K32: trips whose cash question was posted by this process (memory only; after a restart it may be asked once more). */
     private val cashAsked = HashSet<String>()
