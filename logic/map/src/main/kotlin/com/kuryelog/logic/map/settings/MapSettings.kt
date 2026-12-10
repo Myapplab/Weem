@@ -54,6 +54,11 @@ data class MapSettings(
     /** E13: bisiklet yolu kenarının rota maliyeti (%; 85 = ×0,85, 100 = tercih yok), 50–100. */
     val bikewayCostPct: Double = 85.0,
     val showBikewayLayer: Boolean = true,
+    /**
+     * S47 B2a (K1): ikinci (harici) bataryanın kapasitesi (Wh); 0 = ikinci batarya yok sayılır. Varsayılan 468 Wh (resmî uygulama 10.000 mAh × 46,8 V;
+     * doğrulanmadı). Kalan enerji ve menzil (N5, Y9) iç paket + harici yüzde × bu değer.
+     */
+    val externalPackWh: Double = DEFAULT_EXTERNAL_PACK_WH,
 ) {
     val vehicle: VehicleProfile get() = VehicleProfile.byId(vehicleId)
 
@@ -80,6 +85,14 @@ data class MapSettings(
         /** Tercih anahtarı (`map` dosyası, String JSON). */
         const val KEY = "settings.v1"
         val DEFAULT_SPEED_CHOICES = listOf(20.0, 25.0, 29.0)
+
+        /** S47 B2a (K1): ikinci batarya kapasitesi varsayılanı ve üst sınırı (Wh). */
+        const val DEFAULT_EXTERNAL_PACK_WH = 468.0
+        const val MAX_EXTERNAL_PACK_WH = 3000.0
+
+        /** Ayar alanındaki metin → Wh (virgül de olur); boş/geçersiz/aralık dışı → null. 0 = ikinci batarya yok say. */
+        fun parseExternalPackWh(text: String): Double? =
+            text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 && it <= MAX_EXTERNAL_PACK_WH }
     }
 }
 
@@ -129,6 +142,7 @@ object MapSettingsCodec {
         .put("speedChoices", JSONArray().also { a -> s.speedChoices.forEach { a.put(it) } })
         .put("bikewayCostPct", s.bikewayCostPct)
         .put("showBikewayLayer", s.showBikewayLayer)
+        .put("externalPackWh", s.externalPackWh)
 
     private fun fromJson(j: JSONObject): MapSettings {
         val d = MapSettings()
@@ -179,6 +193,7 @@ object MapSettingsCodec {
             speedChoices = speeds(raw("speedChoices")),
             bikewayCostPct = n("bikewayCostPct", d.bikewayCostPct).coerceIn(50.0, 100.0),
             showBikewayLayer = bool("showBikewayLayer", d.showBikewayLayer),
+            externalPackWh = n("externalPackWh", d.externalPackWh).takeIf { it.isFinite() }?.coerceIn(0.0, MapSettings.MAX_EXTERNAL_PACK_WH) ?: d.externalPackWh,
         )
     }
 

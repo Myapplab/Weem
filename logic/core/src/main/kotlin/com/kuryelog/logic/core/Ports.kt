@@ -114,8 +114,15 @@ interface RangePort {
     }
 }
 
-/** Kalan batarya: [source] `ble_fresh` (taze scooter değeri) ya da `estimator` (Y9 tahmini); [atMs] ölçüm/tahmin anı. */
-data class RangeBattery(val pct: Double, val wh: Double, val source: String, val atMs: Long) {
+/**
+ * Kalan batarya: [source] `ble_fresh` (taze scooter değeri) ya da `estimator` (Y9 tahmini); [atMs] ölçüm/tahmin anı. [pct] ve [wh] iç paket;
+ * S47 B2a: ikinci (harici) paket [externalWh] (yoksa 0) ve yüzdesi [externalPct] (yoksa null); iki paketin toplamı [totalWh].
+ */
+data class RangeBattery(
+    val pct: Double, val wh: Double, val source: String, val atMs: Long, val externalWh: Double = 0.0, val externalPct: Double? = null,
+) {
+    val totalWh: Double get() = wh + externalWh
+
     companion object {
         const val BLE_FRESH = "ble_fresh"
         const val ESTIMATOR = "estimator"

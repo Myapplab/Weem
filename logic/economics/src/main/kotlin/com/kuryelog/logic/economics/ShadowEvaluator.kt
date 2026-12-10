@@ -67,10 +67,12 @@ object ShadowEvaluator {
     /**
      * WEEM N5 girdileri (`:core` `RangePort` sonuçları, v2 alan adlarıyla): batarya ya taze scooter % ([blePct], [bleAtMs]) ya da Y9
      * tahmini [estimatorWh]; şarj yeri = ev: bırakış → ev ([destToHomeKm], [destToHomeMin] = `destToChargerKm`), konum → ev. Yok = null.
+     * S47 B2a: [extraWh] ikinci (harici) paketin kalan Wh'ı, taze %'ye eklenir (`state.scooter.extraWh`, WEEM eki); [estimatorWh] zaten toplamdır.
      */
     data class Range(
         val blePct: Double? = null, val bleAtMs: Long? = null, val estimatorWh: Double? = null,
         val destToHomeKm: Double? = null, val destToHomeMin: Double? = null, val hereToHomeKm: Double? = null, val hereToHomeMin: Double? = null,
+        val extraWh: Double? = null,
     )
 
     fun vehicleProfile(label: String?): String = label?.trim()?.lowercase()?.takeIf { it in VEHICLES } ?: DEFAULT_VEHICLE
@@ -117,6 +119,7 @@ object ShadowEvaluator {
             val sc = JSONObject()
             if (ok(r.blePct) != null && r.bleAtMs != null) sc.put("blePct", r.blePct).put("bleAtMs", minOf(r.bleAtMs, nowMs))
             ok(r.estimatorWh)?.let { sc.put("estimatorWh", it) }
+            if (sc.has("blePct")) ok(r.extraWh)?.takeIf { it > 0 }?.let { sc.put("extraWh", it) }
             if (sc.length() > 0) st.put("scooter", sc)
             ok(r.destToHomeKm)?.let { offer.put("destToChargerKm", it).put("destToHomeKm", it) }
             ok(r.destToHomeMin)?.let { offer.put("destToHomeMin", it) }
@@ -175,7 +178,16 @@ class ShadowMode {
                 val result: JSONObject?, val verdict: JSONObject?, val nanos: Long, val error: Exception?, val rangeKey: Any? = null) {
         /** WEEM N5: the evaluation blocked the offer for battery escape (`BATTERY_ESCAPE_NOT_MET`). */
         val batteryEscapeNotMet: Boolean get() = result?.optJSONArray("blocks")?.let { a -> (0 until a.length()).any { a.optString(it) == BATTERY_ESCAPE } } == true
+
+        /** WEEM S47 B2a (C2): the battery margin of this evaluation; null without a calculation or a known battery. */
+        val rangeMargin: RangeMargin? get() = rangeMargin(input, result)
     }
+
+    /**
+     * Battery margin of one evaluation: [availableWh] and its [source] (`ble_fresh` | `estimator`), the job's [workWh] (`energyWh`, a
+     * stacked offer's `planWh`), [homeKm] to the charger (home) and the [needWh] the escape rule asks for ([EconomicsV2.escapeNeedWh]); null when unknown.
+     */
+    data class RangeMargin(val availableWh: Double, val source: String, val workWh: Double, val homeKm: Double?, val needWh: Double?)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -210,5 +222,16 @@ class ShadowMode {
         /** One offer is pending per app and it resolves when the next one replaces it; older entries are dropped. */
         const val MAX_ENTRIES = 16
         const val BATTERY_ESCAPE = "BATTERY_ESCAPE_NOT_MET"
+
+        /** [Entry.rangeMargin] from an engine [input] and [result]. */
+        fun rangeMargin(input: JSONObject?, result: JSONObject?): RangeMargin? {
+            val calc = result?.optJSONObject("calculation") ?: return null
+            val b = calc.optJSONObject("battery") ?: return null
+            val av = (b.opt("availableWh") as? Number)?.toDouble() ?: return null
+            val work = ((calc.opt("energyWh") ?: calc.opt("planWh")) as? Number)?.toDouble() ?: return null
+            val home = (input?.optJSONObject("offer")?.opt("destToChargerKm") as? Number)?.toDouble()
+            val whk = (input?.optJSONObject("vehicle")?.opt("whPerKm") as? Number)?.toDouble()
+            return RangeMargin(av, b.optString("availableSource", "unknown"), work, home, home?.let { EconomicsV2.escapeNeedWh(work, it, whk) })
+        }
     }
 }

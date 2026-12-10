@@ -28,6 +28,9 @@ class ScooterEnergy {
         val odometerKm: Double?,
         /** D10: the link reads an external pack (a board found by the probe), whether or not its values are fresh right now. */
         val externalKnown: Boolean,
+        /** S47 B2a (Bulgu 7e): [powerW] includes the external pack (its percent confirmed it within [NinebotMetrics.PACK_CONFIRM_MS]).
+         *  Not a log field. Fresh external V/A with an older percent gives an internal-only power: not both packs. */
+        val externalInPower: Boolean = true,
     ) {
         /** externalKnown follows from any external value present (tests and old callers). */
         constructor(
@@ -36,7 +39,7 @@ class ScooterEnergy {
         ) : this(wall, mono, ip, iv, ia, ep, ev, ea, w, t, s, o, ep != null || ev != null || ea != null)
 
         /** D10: this sample's power is both packs' (or the scooter has no known external pack). */
-        fun bothPacks(): Boolean = !externalKnown || extV != null && extA != null
+        fun bothPacks(): Boolean = !externalKnown || extV != null && extA != null && externalInPower
 
         fun empty(): Boolean = intV == null && intA == null && powerW == null && speedKmh == null && intPct == null && extV == null
     }
@@ -146,6 +149,7 @@ class ScooterEnergy {
                 ep, ev, ea, NinebotMetrics.powerW(values, monoMs, fast), NinebotMetrics.freshValue(values, "vehicle_temperature_c", monoMs, slow),
                 NinebotMetrics.freshValue(values, "scooter_speed_kmh", monoMs, fast), NinebotMetrics.freshValue(values, "odometer_km", monoMs, slow),
                 externalBoard > 0,
+                externalBoard > 0 && NinebotMetrics.freshValue(values, NinebotMetrics.packKey(externalBoard, "percent"), monoMs, NinebotMetrics.PACK_CONFIRM_MS) != null,
             )
         }
 

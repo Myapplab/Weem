@@ -51,4 +51,35 @@ class BatteryEstimatorTest {
         estimator.onLive(null)
         assertNull(estimator.state.value.liveExternalPercent)
     }
+
+    /** S47 B2a: menzil iki paketin toplamıyla; iç paket değerleri (kutu, eşikler) değişmez. */
+    @Test
+    fun `ikinci batarya enerjisi toplam kalan enerjiye eklenir, iç paket değerleri aynı kalır`() {
+        var now = 1_790_000_000_000L
+        val estimator = BatteryEstimator(MemoryMapPrefs(emptyMap()), capacityWh = 598.0) { now }
+        estimator.onLive(live(50.0, 60.0))
+        // Kapasite verilmeden (0) ikinci paket yok sayılır: eski değerler birebir.
+        val old = estimator.state.value
+        assertNull(old.externalWh)
+        assertEquals(299.0, old.remainingWh!!, 0.0)
+        assertEquals(old.remainingWh!!, old.totalRemainingWh!!, 0.0)
+        estimator.setExternalCapacity(468.0)
+        val s = estimator.state.value
+        assertEquals(50.0, s.percent!!, 0.0)
+        assertEquals(299.0, s.remainingWh!!, 0.0)
+        assertEquals(280.8, s.externalWh!!, 1e-9)
+        assertEquals(299.0 + 280.8, s.totalRemainingWh!!, 1e-9)
+        // 0 Wh = ikinci batarya yok say.
+        estimator.setExternalCapacity(0.0)
+        assertNull(estimator.state.value.externalWh)
+        assertEquals(299.0, estimator.state.value.totalRemainingWh!!, 0.0)
+        estimator.setExternalCapacity(468.0)
+        // Harici yüzde 10 dk'dan eski: katkı 0 (temkinli).
+        now += BatteryEstimator.EXTERNAL_HOLD_MS + 1
+        estimator.onLive(live(50.0, null))
+        assertNull(estimator.state.value.externalWh)
+        assertEquals(299.0, estimator.state.value.totalRemainingWh!!, 0.0)
+        // Harici yüzde yokken (hiç okunmadı) de aynı; iç % yoksa toplam da yok.
+        assertNull(BatteryState(externalCapacityWh = 468.0, liveExternalPercent = 60.0).totalRemainingWh)
+    }
 }

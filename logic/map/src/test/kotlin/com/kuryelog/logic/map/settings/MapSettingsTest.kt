@@ -3,6 +3,7 @@ package com.kuryelog.logic.map.settings
 import com.kuryelog.logic.map.route.RideParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,5 +68,21 @@ class MapSettingsTest {
         assertFalse(MapSettings().roadLearning)
         assertFalse(MapSettingsCodec.decode("""{"volumeKeys":true}""").roadLearning)
         assertTrue(roundTrip(MapSettings(roadLearning = true)).roadLearning)
+    }
+
+    @Test
+    fun `ikinci batarya kapasitesi varsayılan 468 Wh, kayıtta korunur, 0 yok say (S47 B2a)`() {
+        assertEquals(468.0, MapSettings().externalPackWh, 0.0)
+        assertEquals(468.0, MapSettingsCodec.decode("""{"volumeKeys":true}""").externalPackWh, 0.0)
+        assertEquals(0.0, roundTrip(MapSettings(externalPackWh = 0.0)).externalPackWh, 0.0)
+        assertEquals(520.0, roundTrip(MapSettings(externalPackWh = 520.0)).externalPackWh, 0.0)
+        assertEquals(0.0, MapSettingsCodec.decode("""{"externalPackWh":-5}""").externalPackWh, 0.0)
+        assertEquals(MapSettings.MAX_EXTERNAL_PACK_WH, MapSettingsCodec.decode("""{"externalPackWh":99999}""").externalPackWh, 0.0)
+        assertEquals(468.5, MapSettings.parseExternalPackWh(" 468,5 ")!!, 0.0)
+        assertEquals(0.0, MapSettings.parseExternalPackWh("0")!!, 0.0)
+        assertNull(MapSettings.parseExternalPackWh(""))
+        assertNull(MapSettings.parseExternalPackWh("-1"))
+        assertNull(MapSettings.parseExternalPackWh("abc"))
+        assertNull(MapSettings.parseExternalPackWh("3001"))
     }
 }
