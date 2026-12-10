@@ -1,6 +1,9 @@
 # Değişiklik günlüğü
 
 ## Unreleased
+- Siparişler arası kayıt (S48-11; cihazda denenmedi): veri setine `between.jsonl` — sipariş bitişinden sonraki kabule kadar konum izi (seyrek), km, bekleme/hareket, çevrimiçi süre, boost, hava ve sonraki teklif; ev çevresi gizli, müşteri bilgisi yok.
+- Eve dön uyarısı (S48-16; cihazda denenmedi): harici batarya bitip ana batarya %50'ye inince haritada "eve dön?" (siparişteyken teslimden sonra); Harita ayarlarında aç/kapa.
+- Bina erişimi (S48-12; cihazda denenmedi): teslimden sonra durunca "Scooter binaya girebildi mi?"; haritada yeşil/kırmızı/sarı bina işaretleri ve müşteriye varınca "kapıda bırak" uyarısı; Harita ayarlarında iki anahtar.
 - İkinci batarya (S46; cihazda denenmedi): harici batarya artık ayarı açmadan da aranır — kartı bulunana kadar her scooter bağlantısında salt okuma taraması yapılır, bulununca yüzdesi her zaman gösterilir.
 - G3 ekranında navigasyon (S45; sürüşte denenmedi): WEEM rotasının oku, dönüşe kalan mesafe, kalan km/süre ve sokak adı scooter ekranında (Scooter ayarları → Panel → "G3 ekranında navigasyon"); Tanı'da "G3 ekran testi". Rota açma: konum bina içinde/avluda yoldan 60 m'den uzaksa "yakında sürülebilir yol yok" yerine rota en yakın yoldan açılır.
 - Scooter eşleştirme (S45; cihazda denenmedi): "G3 ile eşleştir" güncel G3'te yeniden çalışır (scooter artık 32 baytlık eşleştirme bekliyor, eşleşme "onay bekleniyor"da takılı kalıyordu).

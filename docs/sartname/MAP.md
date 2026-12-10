@@ -720,6 +720,14 @@ Fixture'lar aynen: `_single(tags)` (way 500, 400 m kuzey), `_parallel(east)` (ba
 - **Bilerek ertelenen:** yer **adı etiketleri** (≥17,6 yakınlıkta ilk 55) çizilmedi — MapLibre vektör altlığında yazı tipi kaynağı (glyph) bağlı değil; işaretler harf/şekille. Bölge sayfasında 280 px OSM raster önizleme haritası yok (iki çerçevenin boyutu, açıklaması ve "Merkez/Geniş" OSM bağlantısı var). Yollarım ekranı (A6.11) olmadığından `BikewayTab` yalnız bileşen olarak hazır; ekrana A6.11'de takılır. Arama dizini düzeltme değişince `PlaceSearch` anahtarıyla kendiliğinden yenilenir.
 - **Sapma:** `BikewayMenu.toggleWithUndo` `ALREADY_OSM` satırında hiçbir şey yapmaz (satır pasif); `BikewayTabState` `osmMeters` (isteğe bağlı) ve `hasBikewayData` alanları eklendi.
 
+### 5.10 S48-12 bina erişimi (10 Aralık 2026, S48c)
+
+- **Soru:** yalnız müşteri teslimi ("delivered" gün olayı; restoran durağı asla) → nokta = `OrderRec.customerTarget` → müşteri varış noktası → son fix (`DayController.pointOf`). `BuildingAsk`: durunca (hız < 1 m/s ya da bilinmiyor) harita altında "Scooter binaya girebildi mi?" Evet / Hayır / X (atla, kayıt yok); ≥ 1,5 m/s gizli (düşmez); 20 dk sonra düşer; yeni teslim eskisini değiştirir. Aynı bina son 6 saatte cevaplandıysa ya da son 3 cevap aynı ve en yenisi < 30 gün ise sorulmaz. Ayar `askBuildingAccess`.
+- **Defter** (`BuildingAccessBook`, `files/map/buildings.v1.json`): `BuildingKey` 20 m hücre (`b:<iy>:<ix>`, boylam ölçeği 0,1° bandında sabit), ilk cevabın noktası (5 ondalık), son 5 cevap, en çok 2.000 bina; erişim = son 3 cevabın çoğunluğu, eşitlik `MIXED`; cevap 20 m içindeki binaya eklenir, `lookup` 30 m. Cevap anında 12 m içinde r/f/c POI varsa `venue`. Adres, müşteri, sipariş kimliği yok; veri setine ve `between.jsonl`'a girmez, haftalık şifreli yedeğe girer (`MapBackup`).
+- **İşaret:** `MarkerKind.BUILDING_OK/NO/MIXED` köşeli kare + ev (yeşil / kırmızı / sarı), `venue` 4 dp büyük; POI'lerin altında, kimlik `bld-<k>`; katman `showBuildingLayer` ve yakınlık ≥ 15.
+- **Varış:** müşteri durağında (`StopPurpose.ORDER`, restoran değil) `NO` → uyarı satırı (20 sp), `MIXED` → nötr satır. Rota maliyeti değişmez.
+- **2 telefon:** gün motoru Receiver'da: soru, defter ve işaretler orada; Provider ↔ Receiver eşitlemesi ve Provider'da soru sonra.
+
 <!-- END sec:5 -->
 
 <!-- BEGIN sec:6 -->
