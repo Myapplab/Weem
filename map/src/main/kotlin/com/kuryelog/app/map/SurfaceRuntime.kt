@@ -5,7 +5,6 @@ import android.os.SystemClock
 import com.kuryelog.app.core.ShiftHub
 import com.kuryelog.logic.map.day.DayState
 import com.kuryelog.logic.map.nav.NavController
-import com.kuryelog.logic.map.calibration.RoadCalibrationRecord
 import com.kuryelog.logic.map.nav.SurfaceInputs
 import com.kuryelog.logic.map.graph.RoadGraph
 import com.kuryelog.logic.map.surface.QualityBook
@@ -130,10 +129,6 @@ class SurfaceRuntime internal constructor(
             }
         }
     }
-
-    /** Kayıtlı kalibrasyon sürüşleri (bozuk kayıt atlanır). */
-    fun calibrationRecords(): List<RoadCalibrationRecord> =
-        runCatching { RoadCalibrationService.store(app).sessions() }.getOrDefault(emptyList()).mapNotNull { runCatching { RoadCalibrationRecord.fromJson(it) }.getOrNull() }
 
     /**
      * Rota hesabının yüzey girdisi (S48-6): kesinleşmiş kısımlar; sokak haritası boş, `CostModel` kısmın kendi puanını kullanır.

@@ -1,13 +1,8 @@
 package com.kuryelog.logic.map.surface
 
 import com.kuryelog.logic.core.Lang
-import com.kuryelog.logic.map.calibration.RoadCalibrationReferences
-import com.kuryelog.logic.map.calibration.RoadReferenceConflict
 import com.kuryelog.logic.map.input.tl
 import java.util.Locale
-
-/** Yol puanı satırlarının modeli: [lines] sırayla gösterilir; [prompt] doluysa dokununca [promptBand] bandında kalibrasyon açılır. */
-class RoadScoreView(val lines: List<String>, val prompt: String?, val promptBand: Int?)
 
 /**
  * Yüzey ve kalibrasyon ekranlarının metinleri (YolGo `surface_screen.dart` etiketleri, `road_score.dart` `RoadScoreDisplay`, TR/AZ). Çizim `:app`'te;
@@ -61,55 +56,6 @@ object SurfaceText {
         "${tl(lang, "güven", "inam")} ${Math.round(s.confidence * 100)}% · ${s.passes} ${tl(lang, "geçiş", "keçid")} · ${s.impacts} ${tl(lang, "darbe", "zərbə")}"
 
     fun pieceTitle(roadName: String, s: SurfaceSummary) = "$roadName · ${if (s.direction == 0) "→" else "←"} ${s.segmentIndex + 1}"
-
-    /**
-     * Bir ölçümün yol puanı satırları (`RoadScoreDisplay`): puan ya da "Referans bekliyor"; çelişen referanslar; doğrulanmış darbe uyarısı; farklı hız
-     * bandı; referans dışı hız; eksik seviyeler (dokununca [RoadScoreView.promptBand] bandında kalibrasyon); hız bilinmiyorsa uyarı.
-     */
-    fun roadScore(
-        references: RoadCalibrationReferences, rms: Double?, speedKmh: Double?, lang: Lang, excludingId: String? = null,
-        showMissingLevels: Boolean = true, confirmedShock: Boolean = false,
-    ): RoadScoreView {
-        val referenceBand = references.roadReferenceBand(speedKmh, excludingId)
-        val score = if (rms == null) null else references.score(rms, speedKmh, excludingId)
-        val band = RoadCalibrationReferences.speedBand(speedKmh)
-        // Outside the supported range, the action opens exactly the displayed fallback.
-        val promptBand = band ?: referenceBand
-        val conflicts = if (referenceBand == null) emptyList() else references.conflicts(referenceBand, excludingId)
-        val label = when {
-            score == null -> tl(lang, "Referans bekliyor", "Referans gözlənilir")
-            score.value != null -> "${score.label}/10"
-            score.betterThan != null -> tl(lang, score.label, "${score.betterThan} səviyyəsindən yaxşı")
-            else -> tl(lang, score.label, "${score.worseThan} səviyyəsindən pis")
-        }
-        val shock = tl(lang, "⚠ Doğrulanmış darbe", "⚠ Təsdiqlənmiş zərbə")
-        val lines = ArrayList<String>()
-        if (conflicts.isEmpty()) lines += "${tl(lang, "Yol puanı", "Yol balı")}: $label${if (confirmedShock) " · $shock" else ""}"
-        for (c in conflicts) lines += conflictLine(c, lang)
-        if (conflicts.isNotEmpty() && confirmedShock) lines += shock
-        if (referenceBand != null && referenceBand != band) {
-            lines += tl(lang, "Farklı hız bandı · en yakın $referenceBand km/h referansı kullanıldı", "Fərqli sürət aralığı · ən yaxın $referenceBand km/h referansı istifadə edildi")
-        }
-        if (speedKmh != null && band == null) lines += tl(lang, "Hız referans bantları dışında (12,5–32,5 km/h)", "Sürət referans aralıqlarından kənardadır (12,5–32,5 km/h)")
-        var prompt: String? = null
-        if (showMissingLevels && promptBand != null) prompt = missingLevelsPrompt(references, promptBand, lang)
-        if (speedKmh == null) lines += tl(lang, "Ölçüm hızı bilinmiyor; hız bandı seçilemedi.", "Ölçmə sürəti bilinmir; sürət aralığı seçilmədi.")
-        return RoadScoreView(lines, prompt, if (prompt != null) promptBand else null)
-    }
-
-    /** Çelişen iki seviye (eşit ya da ters sıralı medyan): "6 ve 7 ters sırada — birini tekrar kalibre et (RMS …)". */
-    fun conflictLine(c: RoadReferenceConflict, lang: Lang): String {
-        val rel = if (c.lowerRms == c.upperRms) tl(lang, "eşit", "bərabərdir") else tl(lang, "ters sırada", "tərs sıradadır")
-        val rmsText = "RMS ${c.lower}: ${String.format(Locale.US, "%.3f", c.lowerRms)}, ${c.upper}: ${String.format(Locale.US, "%.3f", c.upperRms)} m/s²"
-        return tl(lang, "${c.lower} ve ${c.upper} $rel — birini tekrar kalibre et ($rmsText)", "${c.lower} və ${c.upper} $rel — birini yenidən kalibrasiya et ($rmsText)")
-    }
-
-    /** "Şu seviyeleri kalibre et: 1, 2 · 20 ±2,5 km/h"; eksik seviye yoksa null. */
-    fun missingLevelsPrompt(references: RoadCalibrationReferences, band: Int, lang: Lang): String? {
-        val levels = references.missingLevels(band)
-        if (levels.isEmpty()) return null
-        return "${tl(lang, "Şu seviyeleri kalibre et", "Bu səviyyələri kalibrasiya et")}: ${levels.joinToString(", ")} · $band ±2,5 km/h"
-    }
 
     // ---- S48-6 göreli ölçek ve kısımlar ----
 

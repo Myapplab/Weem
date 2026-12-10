@@ -50,8 +50,6 @@ object NotificationIds {
     const val THEFT = 7406
     /** S44 `:link` öteki telefonda açılan aramanın numarası panoya kopyalandı (kanal `dial_share`, HIGH, 2 dk): dokununca arama uygulaması numarayla açılır. */
     const val DIAL_SHARE = 7407
-    /** Y14 yol kalibrasyonu (kanal `yolgo_calibration`). */
-    const val CALIBRATION_FGS = 7435
     /** `:orders` nakit bahşiş onayı, yolculuk başına (kanal `cash_tips`, 15 sn). Eskiden 4000 + aynı ifade. */
     val CASH_TIP = 10_000..14_095
 
@@ -71,7 +69,7 @@ object NotificationIds {
         "HOME_WATCH_FGS" to HOME_WATCH_FGS..HOME_WATCH_FGS,
         "REMINDER" to REMINDER, "TASK_NEARBY" to TASK_NEARBY..TASK_NEARBY, "WEATHER" to WEATHER..WEATHER,
         "DATASET_FGS" to DATASET_FGS..DATASET_FGS, "NAV_ONLY_FGS" to NAV_ONLY_FGS..NAV_ONLY_FGS, "LINK_FGS" to LINK_FGS..LINK_FGS,
-        "REMOTE_FGS" to REMOTE_FGS..REMOTE_FGS, "REMOTE_ASK" to REMOTE_ASK..REMOTE_ASK, "THEFT" to THEFT..THEFT, "DIAL_SHARE" to DIAL_SHARE..DIAL_SHARE, "CALIBRATION_FGS" to CALIBRATION_FGS..CALIBRATION_FGS, "CASH_TIP" to CASH_TIP,
+        "REMOTE_FGS" to REMOTE_FGS..REMOTE_FGS, "REMOTE_ASK" to REMOTE_ASK..REMOTE_ASK, "THEFT" to THEFT..THEFT, "DIAL_SHARE" to DIAL_SHARE..DIAL_SHARE, "CASH_TIP" to CASH_TIP,
     )
 
     /** Kanal kimlikleri (eski uygulamalarla aynı; kullanıcının kanal ayarları kalır). */

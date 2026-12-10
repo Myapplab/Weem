@@ -1,13 +1,10 @@
 package com.kuryelog.logic.map.roads
 
 import com.kuryelog.logic.core.Lang
-import com.kuryelog.logic.map.calibration.RoadCalibrationRecord
-import com.kuryelog.logic.map.calibration.RoadQuality
 import com.kuryelog.logic.map.roads.StreetScores.buildStreets
 import com.kuryelog.logic.map.roads.StreetScores.label
 import com.kuryelog.logic.map.surface.RoadBandEvidence
 import com.kuryelog.logic.map.surface.SurfaceSummary
-import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -117,30 +114,5 @@ class StreetScoresTest {
         assertEquals(6.5 / 9, q[piece(4, 0).key]!!, 1e-9); assertEquals(3.5 / 9, q[piece(5, 0).key]!!, 1e-9)
         assertTrue(q.keys.none { it.startsWith("6/") }); assertEquals(7.0 / 9, q[piece(7, 9).key]!!, 1e-9)
         assertEquals(1.0, StreetScore.betterThan(10).routeQuality, 0.0); assertEquals(0.0, StreetScore.worseThan(1).routeQuality, 0.0)
-    }
-
-    private fun record(level: Int, rms: Double, speed: Double = 20.0) = RoadCalibrationRecord.fromJson(JSONObject().put("id", "run").put("at", 1000).put("profile", "mount")
-        .put("quality", RoadQuality.fromLevel(level).key).put("mode", "fixed").put("requestedSeconds", 15).put("elapsedSeconds", 15).put("validSeconds", 12.0).put("valid", true)
-        .put("rms", rms).put("averageKmh", speed).put("speedNotConstant", false).put("qualityLevel", level)
-        .put("roadRms", rms).put("roadRmsVersion", 1).put("roadValidSeconds", 12.0))
-
-    @Test fun routeQualityFromSessionsGivesTheSameResultAsStepByStep() {
-        val sessions = listOf(record(6, 4.0), record(7, 2.0))
-        val pieces = (0 until 4).map { piece(1, it, rms = 3.4) } + (0 until 2).map { piece(2, it, rms = 1.0) } + (0 until 4).map { piece(3, it, rms = 1.0) }
-        val name = { w: Long -> if (w == 3L) null else "Füzuli" }
-        val sync = StreetScores.routeQuality(buildStreets(pieces, StreetScores.calibrationScorer(sessions), name))
-        assertEquals(10, sync.size)
-        assertEquals(sync, StreetScores.routeQuality(pieces, sessions, name))
-        assertTrue(StreetScores.routeQuality(emptyList(), sessions, name).isEmpty())
-    }
-
-    @Test fun pieceScoreFromCalibrationReferencesPerProfile() {
-        val scorer = StreetScores.calibrationScorer(listOf(record(6, 4.0), record(7, 2.0)))
-        assertEquals(6.3, scorer(piece(1, 0, rms = 3.4))!!.value!!, 1e-9)
-        assertEquals(StreetScore.betterThan(7), scorer(piece(1, 0, rms = 1.0)))
-        assertEquals(StreetScore.worseThan(6), scorer(piece(1, 0, rms = 5.0)))
-        assertNull(scorer(piece(1, 0, rms = 3.4, profile = "other")))
-        val noBand = SurfaceSummary.fromJson(piece(1, 0).toJson().put("roadBands", JSONObject()))
-        assertNull(scorer(noBand))
     }
 }

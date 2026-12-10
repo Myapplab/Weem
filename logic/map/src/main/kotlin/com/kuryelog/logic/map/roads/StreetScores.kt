@@ -1,9 +1,6 @@
 package com.kuryelog.logic.map.roads
 
 import com.kuryelog.logic.core.Lang
-import com.kuryelog.logic.map.calibration.RoadCalibrationRecord
-import com.kuryelog.logic.map.calibration.RoadCalibrationReferences
-import com.kuryelog.logic.map.calibration.RoadCalibrationScore
 import com.kuryelog.logic.map.input.tl
 import com.kuryelog.logic.map.route.Quality
 import com.kuryelog.logic.map.surface.SurfaceSummary
@@ -26,11 +23,6 @@ class StreetScore private constructor(val value: Double?, val betterThan: Int?, 
         fun value(v: Double) = StreetScore(v, null, null)
         fun betterThan(n: Int) = StreetScore(null, n, null)
         fun worseThan(n: Int) = StreetScore(null, null, n)
-        fun of(s: RoadCalibrationScore): StreetScore = when {
-            s.value != null -> value(s.value)
-            s.betterThan != null -> betterThan(s.betterThan)
-            else -> worseThan(s.worseThan!!)
-        }
     }
 
     /** Sınırın kendi seviyesi; renk ve sıra için. */
@@ -47,22 +39,6 @@ class StreetScore private constructor(val value: Double?, val betterThan: Int?, 
 }
 
 typealias PieceScorer = (SurfaceSummary) -> StreetScore?
-
-/** Profil başına tek referans dizini; bir ekran kurulumundaki bütün satırlar paylaşır. */
-class ProfileReferences(sessions: Iterable<RoadCalibrationRecord>) {
-    private val grouped = HashMap<String, MutableList<RoadCalibrationRecord>>()
-    private val references = HashMap<String, RoadCalibrationReferences>()
-
-    init { for (r in sessions) grouped.getOrPut(r.profile) { ArrayList() }.add(r) }
-
-    fun of(profile: String): RoadCalibrationReferences = references.getOrPut(profile) { RoadCalibrationReferences(grouped[profile].orEmpty()) }
-
-    /** Parça puanı: E10 kuralı (profilin referansları, parçanın baskın hız bandı). */
-    fun score(piece: SurfaceSummary): StreetScore? {
-        val band = piece.dominantRoadBand ?: return null
-        return of(piece.profile).score(band.rms, band.speed * 3.6)?.let { StreetScore.of(it) }
-    }
-}
 
 class Street(
     /** `name:AD` ya da adsız yolda `way:OSM_ID`. */
@@ -82,7 +58,6 @@ class Street(
 )
 
 object StreetScores {
-    fun calibrationScorer(sessions: Iterable<RoadCalibrationRecord>): PieceScorer = ProfileReferences(sessions)::score
 
     /**
      * S48-6 göreli ölçek: kısmın puanı (0–100) → 1–10 (`1 + puan × 0,09`); geçersiz ölçekte (güven 0) puan yok.
@@ -172,8 +147,4 @@ object StreetScores {
         for (s in streets) s.score?.let { score -> for (p in s.pieces) out[p.key] = score.routeQuality }
         return out
     }
-
-    /** Ölçülmüş parçalar, kalibrasyon kayıtları ve yol adlarından rotanın sokak kalitesi haritası (parça yoksa boş). */
-    fun routeQuality(pieces: List<SurfaceSummary>, sessions: List<RoadCalibrationRecord>, nameOf: (Long) -> String?): Map<String, Double> =
-        if (pieces.isEmpty()) emptyMap() else routeQuality(buildStreets(pieces, calibrationScorer(sessions), nameOf))
 }
