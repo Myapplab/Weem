@@ -58,6 +58,11 @@ object Economics {
         return Insights(LogInsightsSource(orders, log, prefs), lang)
     }
 
+    /** S47 C1b: haritadaki kazanç katmanının arka plan hesabı (süreçte tek). */
+    fun heat(ctx: Context): EarningsHeatStore = heatStore ?: synchronized(this) {
+        heatStore ?: EarningsHeatStore(ctx.applicationContext).also { heatStore = it }
+    }
+
     /** Sipariş kartının "Teklif puanı" satırı (`OrdersSource.offerScoreLine`); teklifsiz siparişte null. */
     fun cardLine(ctx: Context, trip: TripRecord, tl: (String, String) -> String): String? = scores(ctx).cardLine(trip, tl)
 

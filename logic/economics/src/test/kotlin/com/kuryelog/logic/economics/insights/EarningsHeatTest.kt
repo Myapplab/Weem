@@ -243,4 +243,27 @@ class EarningsHeatTest {
         val text = EarningsHeat.hintText(h, ::tl)
         assertTrue(!text.contains("40.") && !text.contains("49."))
     }
+
+    @Test fun tierColorsAndWidthsFollowTheTier() {
+        assertEquals(0xFF2E9E4F.toInt(), EarningsHeat.tierArgb(1, false))
+        assertEquals(0xFF4CD27A.toInt(), EarningsHeat.tierArgb(1, true))
+        assertEquals(0xFFE0A100.toInt(), EarningsHeat.tierArgb(2, false))
+        assertEquals(0xFFFFC83D.toInt(), EarningsHeat.tierArgb(2, true))
+        assertEquals(0xFF8A8F98.toInt(), EarningsHeat.tierArgb(3, false))
+        assertEquals(0xFFB0B5BD.toInt(), EarningsHeat.tierArgb(3, true))
+        // Aralık dışı katman en yakın uca düşer.
+        assertEquals(EarningsHeat.tierArgb(1, false), EarningsHeat.tierArgb(0, false))
+        assertEquals(EarningsHeat.tierArgb(3, true), EarningsHeat.tierArgb(9, true))
+        assertEquals(listOf(4f, 3f, 2f), (1..3).map { EarningsHeat.tierWidthDp(it) })
+        // Her katman opak (alfa 0xFF).
+        for (t in 1..3) for (d in listOf(false, true)) assertEquals(0xFF, (EarningsHeat.tierArgb(t, d) ushr 24) and 0xFF)
+    }
+
+    @Test fun hintOnlyWhenShiftOpenNoRouteNoOpenOrderAndLayerOn() {
+        assertTrue(EarningsHeat.hintWanted(shiftActive = true, hasRoute = false, busy = false, layerOn = true))
+        assertTrue(!EarningsHeat.hintWanted(shiftActive = false, hasRoute = false, busy = false, layerOn = true))
+        assertTrue(!EarningsHeat.hintWanted(shiftActive = true, hasRoute = true, busy = false, layerOn = true))
+        assertTrue(!EarningsHeat.hintWanted(shiftActive = true, hasRoute = false, busy = true, layerOn = true))
+        assertTrue(!EarningsHeat.hintWanted(shiftActive = true, hasRoute = false, busy = false, layerOn = false))
+    }
 }

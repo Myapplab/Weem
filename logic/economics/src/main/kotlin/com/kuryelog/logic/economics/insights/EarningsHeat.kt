@@ -171,6 +171,23 @@ object EarningsHeat {
         return (atan2(y, x) / r + 360.0) % 360.0
     }
 
+    /** Katman rengi (ARGB): 1 = yeşil, 2 = sarı, 3 ve ötesi = gri; koyu temada daha açık tonlar (C1b). */
+    fun tierArgb(tier: Int, dark: Boolean): Int = when {
+        tier <= 1 -> if (dark) 0xFF4CD27A else 0xFF2E9E4F
+        tier == 2 -> if (dark) 0xFFFFC83D else 0xFFE0A100
+        else -> if (dark) 0xFFB0B5BD else 0xFF8A8F98
+    }.toInt()
+
+    /** Katman çizgi kalınlığı (dp): 1 → 4, 2 → 3, 3 ve ötesi → 2 (C1b). */
+    fun tierWidthDp(tier: Int): Float = when {
+        tier <= 1 -> 4f
+        tier == 2 -> 3f
+        else -> 2f
+    }
+
+    /** "Nerede beklemeli" şeridi yalnız vardiya açık, rota yok, açık sipariş yok ve katman açıkken görünür (C1b). */
+    fun hintWanted(shiftActive: Boolean, hasRoute: Boolean, busy: Boolean, layerOn: Boolean): Boolean = shiftActive && !hasRoute && !busy && layerOn
+
     private val DIRS_TR = listOf("K", "KD", "D", "GD", "G", "GB", "B", "KB")
     private val DIRS_AZ = listOf("Şm", "ŞmŞ", "Ş", "CŞ", "C", "CQ", "Q", "ŞmQ")
 

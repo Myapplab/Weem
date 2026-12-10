@@ -48,6 +48,7 @@ import com.kuryelog.app.BuildConfig
 import com.kuryelog.app.ShiftCard
 import com.kuryelog.app.core.Home
 import com.kuryelog.app.core.ShiftHub
+import com.kuryelog.app.economics.Economics
 import com.kuryelog.app.safely
 import com.kuryelog.app.ui.ConfirmDialog
 import com.kuryelog.app.ui.NoticeDialog
@@ -56,6 +57,7 @@ import com.kuryelog.app.ui.WeemSpace
 import com.kuryelog.app.ui.WeemType
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.core.NavOrigin
+import com.kuryelog.logic.economics.insights.EarningsHeat
 import com.kuryelog.logic.map.geo.Geo
 import com.kuryelog.logic.map.geo.GeoPoint
 import com.kuryelog.logic.map.graph.MapDataState
@@ -282,7 +284,21 @@ private fun LiveMap(
         }
     }
     val markers = remember(routeMarkers, poiMarkers) { routeMarkers + poiMarkers }
-    val baseLines = remember(surfaceLines, bikeLines, roadLines) { surfaceLines + bikeLines + roadLines }
+    // S47 C1b: kazanç haritası. Toplamlar arka planda (EarningsHeatStore); katman yalnız açıkken hesaplanır/çizilir, kapalıyken harita aynı.
+    // Konum (fix başına) burada okunmaz: öneri döngüsü kendi korutininde örnekler (rememberEarningsHint); ekran yalnız metin değişince yeniden oluşur.
+    val heat = remember { Economics.heat(ctx) }
+    val heatStats by heat.stats.collectAsState()
+    val earningsOn = settings.showEarningsLayer
+    val deliveredCount = day.state.delivered
+    LaunchedEffect(earningsOn, deliveredCount) { if (earningsOn) heat.refresh() }
+    val heatBlock = EarningsLayer.blockAt(nowMs)
+    val earningsLines by rememberEarningsLines(earningsOn, heatStats, heatBlock, dark)
+    val hintWanted = EarningsHeat.hintWanted(
+        shiftActive = active, hasRoute = nav.hasRoute || nav.busy || nav.pending != null,
+        busy = day.state.current != null || day.state.queuedOrders.isNotEmpty(), layerOn = earningsOn,
+    )
+    val earningsHint by rememberEarningsHint(hintWanted, heatStats, heatBlock, puckState, lang)
+    val baseLines = remember(surfaceLines, bikeLines, roadLines, earningsLines) { earningsLines + surfaceLines + bikeLines + roadLines }
     // S42 (kullanıcı): harita iki parmakla döndürülür (elle hareket: takip durur; konum düğmesi yönü geri getirir).
     val model = remember(base, dark, lines, baseLines, markers) { MapSurfaceModel(base = base, dark = dark, lines = lines, baseLines = baseLines, markers = markers, rotateGestures = true) }
     // Ok yalnız rota açık ve hareketteyken (YolGo); dönüşü gerçek zamanlı yön. Dururken nokta + yön konisi (pusula).
@@ -339,7 +355,7 @@ private fun LiveMap(
         state = MapTabState(
             day = day, nav = nav, cameraMode = mode, weatherStrip = weatherStrip, nowMs = nowMs, arrivalFocus = focusOn,
             weather = WeatherView(weatherState.report, weatherState.failed, weatherState.busy),
-            routeOpen = panelOpen && nav.hasPanelInfo(), mapOnly = cc.mapOnly,
+            routeOpen = panelOpen && nav.hasPanelInfo(), mapOnly = cc.mapOnly, earningsHint = earningsHint,
         ),
         lang = lang,
         mapSurface = {
