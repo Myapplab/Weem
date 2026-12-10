@@ -32,6 +32,7 @@ object OverlayText {
     private val RANGE_TIGHT = OwnLines.RANGE_TIGHT
     private val BACK_HOME = OwnLines.BACK_HOME
     private val TWO_PACKS = OwnLines.TWO_PACKS
+    private val SLOW_REST = OwnLines.SLOW_REST
     private val ORDERS = OwnLines.ORDERS
     private val PHASES: Map<TripPhase, Pair<String, String>> = TripPhase.values().associateWith { OwnLines.PHASES.getValue(it.name) }
 
@@ -71,6 +72,12 @@ object OverlayText {
     fun rangeTight(homeKm: Double, bound: Boolean, twoPacks: Boolean, tl: (String, String) -> String): String =
         pick(RANGE_TIGHT, tl) + SEP + pick(HOME, tl) + (if (bound) " ≤" else " ~") + fixed(homeKm, 1) + " km" + packs(twoPacks, tl)
 
+    /** S47 C3b: "Restoran yavaş · ort. 11 dk" (AZ "Restoran ləngdir · ort. 11 dəq"); restoran adı yok (K35 isimsiz rozette de güvenli). */
+    fun slowRestaurant(avgMin: Double, tl: (String, String) -> String): String {
+        val m = Math.round(avgMin).toString()
+        return pick(SLOW_REST, tl) + SEP + tl("ort. $m dk", "ort. $m dəq")
+    }
+
     /** An active trip: "Wolt · <restaurant|customer|Sipariş> · <phase>". */
     fun trip(platform: String, label: String?, phase: TripPhase, tl: (String, String) -> String): String =
         listOf(platform, label ?: pick(ORDER, tl), phase(phase, tl)).joinToString(SEP)
@@ -97,12 +104,13 @@ object OverlayText {
      */
     fun badge(core: DeliveryCore, sessions: OnlineSessions, delivered: Int, names: Boolean, commission: (String) -> Double?,
               platform: (String) -> String, tl: (String, String) -> String, rangeWarnKm: (OfferState) -> Double? = { null },
+              pickupWait: (OfferState) -> String? = { null },
               rangeLine: (OfferState) -> String? = { null }): String {
         // A pending offer also shows its net after the fleet commission ("Wolt · 3.94₼ · net 3.15₼ · <restaurant>"), only when one is set.
         // WEEM N5 (A10.4e): one line under it when the battery may not reach home after the offer.
         val lines = core.pending.values.flatMap { o ->
             listOfNotNull(offer(platform(o.pkg), o.data.gross, if (names) o.data.restaurant else null, net = net(o.data.gross, commission(o.pkg)), tl = tl),
-                rangeLine(o) ?: rangeWarnKm(o)?.let { rangeWarning(it, tl) })
+                rangeLine(o) ?: rangeWarnKm(o)?.let { rangeWarning(it, tl) }, pickupWait(o))
         } +
             core.trips.values.filter { it.active }.map {
                 if (names) trip(platform(it.pkg), it.pickups.lastOrNull()?.restaurant ?: it.customers[it.currentCustomer]?.details?.name, it.phase, tl)

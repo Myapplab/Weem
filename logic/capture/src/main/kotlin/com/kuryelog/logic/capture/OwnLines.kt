@@ -32,6 +32,8 @@ object OwnLines {
     val RANGE_TIGHT = "Menzil sınırda" to "Məsafə sərhəddədir"
     val BACK_HOME = "eve dönünce" to "evə qayıdanda"
     val TWO_PACKS = "2 batarya" to "2 batareya"
+    /** S47 C3b yavaş restoran rozeti: "Restoran yavaş · ort. 11 dk" (restoran adı yok). */
+    val SLOW_REST = "Restoran yavaş" to "Restoran ləngdir"
     /** Trip phase texts (TR to AZ) by `TripPhase` name; `:orders` maps its enum onto these keys. */
     val PHASES: Map<String, Pair<String, String>> = linkedMapOf(
         "TO_RESTAURANT" to ("Restorana gidiliyor" to "Restorana gedilir"),
@@ -68,7 +70,8 @@ object OwnLines {
         "[·•●∙⋅*]$SP[0-9]+(?:[.,][0-9]+)?${SP}km",
         "(?:${alternatives(both(TODAY))})$SP:?$SP[0-9]+$SP(?:${alternatives(both(ORDERS))})",
         "(?:${alternatives(both(RANGE))})$LOOSE(?:${alternatives(both(HOME))})$SP[~≤]?$SP[0-9]+(?:[.,][0-9]+)?${SP}km(?:$STRICT(?:${alternatives(both(TWO_PACKS))}))?",
-        "(?:${alternatives(both(RANGE_OK) + both(RANGE_TIGHT))})(?:$STRICT.+)?")).map { Regex(it) }
+        "(?:${alternatives(both(RANGE_OK) + both(RANGE_TIGHT))})(?:$STRICT.+)?",
+        "(?:${alternatives(both(SLOW_REST))})(?:$STRICT.+)?")).map { Regex(it) }
 
     /** True for a line WEEM draws itself, as the accessibility tree or OCR may read it. */
     fun isOwn(line: String): Boolean { val n = norm(line); return n.isNotEmpty() && OWN.any { it.matches(n) } }

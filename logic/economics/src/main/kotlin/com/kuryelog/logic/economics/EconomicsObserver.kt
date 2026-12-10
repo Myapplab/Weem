@@ -8,6 +8,8 @@ import com.kuryelog.logic.core.OfferSummary
 import com.kuryelog.logic.core.RangePort
 import com.kuryelog.logic.core.ScooterBridge
 import com.kuryelog.logic.core.WeatherPort
+import com.kuryelog.logic.economics.insights.RestaurantWait
+import com.kuryelog.logic.economics.insights.RestaurantWaitBook
 import com.kuryelog.logic.orders.CoreEvent
 import com.kuryelog.logic.orders.DeliveryCore
 import com.kuryelog.logic.orders.OfferAnnotator
@@ -43,6 +45,8 @@ class EconomicsObserver(private val env: Env) : OrderObserver, OfferAnnotator {
         val weather: WeatherPort get() = WeatherPort.NONE
         /** WEEM N5 (A10.4e): batarya ve eve sürüş (`:map`); bağlı değilse `NONE` → girdi yok, uyarı yok. */
         val range: RangePort get() = RangePort.NONE
+        /** S47 C3b: restoran bekleme tablosu (teklif rozeti); bağlı değilse null → satır yok. */
+        val restaurantWaits: RestaurantWaitBook? get() = null
         /** N5 rota hesabı için arka plan; JVM testinde hemen çalışır. */
         fun background(task: () -> Unit) = task()
         /** `SystemClock.elapsedRealtimeNanos` (Android); JVM'de `System.nanoTime`. */
@@ -156,7 +160,7 @@ class EconomicsObserver(private val env: Env) : OrderObserver, OfferAnnotator {
         return summary.copy(pickupZone = OfferSummary.Zone.of(EconomicsLogs.pickupZone(offer)),
             dropoffZone = OfferSummary.Zone.of(EconomicsLogs.dropoffZone(offer)), score = score,
             netAzn = OverlayText.net(offer.data.gross, commissionSet(offer.pkg)), rangeWarnKm = rangeWarnKm(offer),
-            rangeVerdict = check?.verdict?.key, rangeAfterPct = check?.afterPct)
+            rangeVerdict = check?.verdict?.key, rangeAfterPct = check?.afterPct, pickupWaitMin = slowWait(offer)?.avgMin)
     }
 
     /**
@@ -188,6 +192,12 @@ class EconomicsObserver(private val env: Env) : OrderObserver, OfferAnnotator {
     }
 
     override fun rangeLine(offer: OfferState, tl: (String, String) -> String): String? = rangeCheck(offer)?.let { OfferRangeChecks.line(it, tl) }
+
+    /** S47 C3b: teklifin restoranı yavaşsa (örnek ≥ 3, medyan ≥ 8 dk) kaydı; yoksa ya da tablo hata verirse null. */
+    private fun slowWait(offer: OfferState): RestaurantWait? =
+        runCatching { env.restaurantWaits?.of(offer.data.restaurant) }.getOrNull()?.takeIf { it.slow }
+
+    override fun pickupWaitLine(offer: OfferState, tl: (String, String) -> String): String? = slowWait(offer)?.let { OverlayText.slowRestaurant(it.avgMin, tl) }
 
     private fun rangeOn() = env.prefs.getBoolean(KuryelogPrefs.RANGE_WARN, true)
 
