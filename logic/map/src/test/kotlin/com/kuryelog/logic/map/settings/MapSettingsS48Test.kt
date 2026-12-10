@@ -17,4 +17,13 @@ class MapSettingsS48Test {
         assertFalse(back.goHomeExternalAlert)
         assertEquals(40.0, back.goHomeMainPct, 0.0)
     }
+
+    @Test fun buildingFieldsRoundTripAndDefault() {
+        val old = MapSettingsCodec.decode("""{"turnPenaltyS":8}""")
+        assertTrue(old.showBuildingLayer)
+        assertTrue(old.askBuildingAccess)
+        val back = roundTrip(MapSettings(showBuildingLayer = false, askBuildingAccess = false))
+        assertFalse(back.showBuildingLayer)
+        assertFalse(back.askBuildingAccess)
+    }
 }

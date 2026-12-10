@@ -389,7 +389,11 @@ private fun LiveMap(
         toast = { NavToastBanner(toast, dark); DayToastBanner(banner, dark) },
         routePanel = { if (panelOpen && nav.hasPanelInfo()) RoutePanel(nav, lang, dark, panelActions) },
         // Y12 kartları (MAP.md 9.4.4): varış odağında yalnız ters yön kartı; yalnız-harita kipinde hiçbiri (MapTab çizmez).
-        wrongWay = { LiveWrongWay(roads, visible, focusOn, cc.mapOnly, lang) },
+        wrongWay = {
+            LiveWrongWay(roads, visible, focusOn, cc.mapOnly, lang)
+            // S48-12: teslimden sonra durunca "scooter binaya girebildi mi?" (sürerken gizli).
+            BuildingAskHost(lang)
+        },
         // Sol göstergeler (A6.7); vardiya kapalıyken ya da yarıda kalmışken başlat/bitir kartı üstte.
         metrics = {
             LiveMapMetrics(

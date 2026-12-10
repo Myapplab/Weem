@@ -82,6 +82,7 @@ class NavRuntime private constructor(private val app: Context) {
         TaskRuntime.get(app).onFix(f)
         WeatherRuntime.get(app).onFix(f)
         BatteryRuntime.get(app).onFix(f)
+        BuildingRuntime.get(app).onFix(f)
         runCatching { evalGoHome(f) }
     }
 
@@ -166,6 +167,7 @@ class NavRuntime private constructor(private val app: Context) {
         DayReportWriter.get(app)
         TaskRuntime.get(app)
         ReminderRuntime.get(app)
+        BuildingRuntime.get(app)
         controller.restaurantNear = { MapPois.foodNear(app, it) }
         controller.setStreetPrefs(StreetPrefsCodec.load(mapPrefs))
         scope.launch { MapData.controller(app).state.map { it.graph }.distinctUntilChanged().collect { controller.setGraph(it) } }
