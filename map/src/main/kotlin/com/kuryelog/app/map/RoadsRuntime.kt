@@ -7,6 +7,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.KeyEvent
 import com.kuryelog.app.core.ShiftHub
+import com.kuryelog.app.core.Ticker
 import com.kuryelog.logic.core.Clock
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.map.geo.GeoPoint
@@ -33,13 +34,11 @@ import com.kuryelog.logic.map.ui.MapToast
 import com.kuryelog.logic.map.ui.Toasts
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** `files/map/roads/<ad>` ve `files/map/manual-marks.json` (MAP.md 9.10): `.tmp` + yeniden adlandırma. */
@@ -142,13 +141,11 @@ class RoadsRuntime internal constructor(
                 lastRoute = s.routeRev
             }
         }
-        scope.launch {
-            var n = 0
-            while (isActive) {
-                delay(1_000)
-                prompt.due()
-                if (++n % 5 == 0) book.tick()
-            }
+        // S47 A2: süreçteki ortak 1 sn'lik saat; iç sayaç (5 sn'de bir `book.tick`) gövdede. Yüklem yok: `book.tick` kayıt politikasını her 5 sn'de yürütür.
+        var n = 0
+        Ticker.shared.register("roads", run = { scope.launch { it() } }) {
+            prompt.due()
+            if (++n % 5 == 0) book.tick()
         }
     }
 

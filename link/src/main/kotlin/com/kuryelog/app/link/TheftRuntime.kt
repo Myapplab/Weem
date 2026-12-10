@@ -27,6 +27,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.telephony.SmsManager
 import com.kuryelog.app.core.Store
+import com.kuryelog.app.core.Ticker
+import com.kuryelog.logic.core.SharedTicker
 import com.kuryelog.logic.core.NotificationIds
 import com.kuryelog.logic.link.LinkStatus
 import com.kuryelog.logic.link.PhoneBridge
@@ -73,6 +75,8 @@ object TheftRuntime {
     @Volatile private var app: Context? = null
     @Volatile private var bridge: PhoneBridge? = null
     private var job: Job? = null
+    /** Receiver'ın saniyelik tiki (S47 A2 ortak saat). */
+    private var tick: SharedTicker.Handle? = null
     // Rol değişince ([stop]) yenilenir: eski geri sayım/alarm ve SMS zamanlayıcısı yeni Receiver oturumuna taşınmaz.
     @Volatile private var guard = TheftGuard()
     @Volatile private var sms = TheftSms()
@@ -97,12 +101,10 @@ object TheftRuntime {
         stop()
         val a = ctx.applicationContext
         app = a; bridge = b
-        job = scope.launch {
-            var shown: TheftGuard.Status? = null
-            while (true) {
-                Store.guarded(a, "theft_tick") { shown = receiverTick(a, b, speed, shown) }
-                delay(1_000)
-            }
+        // S47 A2: süreçteki ortak 1 sn'lik saat; eski döngü gibi önce hemen bir tik (fireNow), sonra saniyede bir.
+        var shown: TheftGuard.Status? = null
+        tick = Ticker.shared.register("theft", fireNow = true, run = { scope.launch { it() } }) {
+            Store.guarded(a, "theft_tick") { shown = receiverTick(a, b, speed, shown) }
         }
     }
 
@@ -132,6 +134,7 @@ object TheftRuntime {
     @Synchronized
     fun stop() {
         job?.cancel(); job = null
+        tick?.cancel(); tick = null
         bridge = null
         app?.let { a ->
             Store.guarded(a, "theft_stop") {

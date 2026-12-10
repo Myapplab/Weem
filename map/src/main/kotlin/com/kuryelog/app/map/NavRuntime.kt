@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import com.kuryelog.app.core.Home
 import com.kuryelog.app.core.ShiftHub
+import com.kuryelog.app.core.Ticker
 import com.kuryelog.logic.map.nav.OrderSwitch
 import com.kuryelog.logic.map.nav.PassiveSession
 import com.kuryelog.logic.core.Clock
@@ -43,7 +44,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -172,6 +172,7 @@ class NavRuntime private constructor(private val app: Context) {
                 controller.setOrder(it.active, day.view.value.state.current?.n)
                 navOnly.update(it.active, controller.state.value.hasRoute)
                 refreshLocation()
+                Ticker.poke() // gün açıldı/kapandı ya da yalnız-nav açıldı: saat yüklemi değişti
             }
         }
         // S39: günün açık siparişi denetleyiciye (durak siparişe bağlanır) ve sipariş değişince rota (MAP.md 7.3, [OrderSwitch]); önceden hep boş geçiyordu.
@@ -190,12 +191,14 @@ class NavRuntime private constructor(private val app: Context) {
                 refreshLocation()
             }
         }
+        // S47 A2: süreçteki ortak 1 sn'lik saat. Tik yalnız varış kartı/ters yön önerisi ekrandayken, gün açıkken ya da yalnız-nav açıkken (90 dk sınırı) iş
+        // yapar; öteki durumlarda atlanır. Bu koşullar değişince saat uyandırılır.
+        Ticker.shared.register("nav", active = { controller.tickNeeded || navOnly.on }, run = { scope.launch { it() } }) {
+            controller.tick()
+            navOnly.update(ShiftHub.state.value.active, controller.state.value.hasRoute)
+        }
         scope.launch {
-            while (isActive) {
-                delay(1_000)
-                controller.tick()
-                navOnly.update(ShiftHub.state.value.active, controller.state.value.hasRoute)
-            }
+            controller.state.map { it.arrived != null || it.suggestion != null }.distinctUntilChanged().collect { Ticker.poke() }
         }
     }
 

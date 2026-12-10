@@ -15,8 +15,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.time.ZoneId
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -154,20 +152,19 @@ object DatasetRecording {
                     runCatching { rt.writeShift(start, null) }
                 }
                 if (!s.active) openFor = null
+                com.kuryelog.app.core.Ticker.poke() // vardiya açıldı/kapandı: saat yüklemi değişti
             }
         }
-        scope.launch {
-            while (isActive) {
-                delay(1_000)
-                if (!com.kuryelog.app.core.ShiftHub.state.value.active) continue
-                runCatching {
-                    val now = System.currentTimeMillis()
-                    val offers = com.kuryelog.app.orders.Orders.flow(app).exportableOffers(now)
-                    val fix = NavRuntime.get(app).lastFix?.takeIf { f -> now - f.atMs in -5_000..30_000 && f.accuracyM in 0.0..65.0 }
-                    val courier = fix?.let { f -> com.kuryelog.logic.orders.dataset.DatasetContract.point(f.lat, f.lon) }
-                    val (day, rows) = recorder.rows(offers, now, SystemClock.elapsedRealtimeNanos(), SystemClock.elapsedRealtime(), courier, com.kuryelog.app.orders.Orders.weather.current())
-                    if (rows.isNotEmpty()) rt.appendLive(day, rows)
-                }
+        // S47 A2: süreçteki ortak 1 sn'lik saat; yalnız vardiya açıkken (eski döngü de kapalıyken tiki boş geçiyordu).
+        com.kuryelog.app.core.Ticker.shared.register("dataset", active = { com.kuryelog.app.core.ShiftHub.state.value.active }, run = { scope.launch { it() } }) {
+            if (!com.kuryelog.app.core.ShiftHub.state.value.active) return@register
+            runCatching {
+                val now = System.currentTimeMillis()
+                val offers = com.kuryelog.app.orders.Orders.flow(app).exportableOffers(now)
+                val fix = NavRuntime.get(app).lastFix?.takeIf { f -> now - f.atMs in -5_000..30_000 && f.accuracyM in 0.0..65.0 }
+                val courier = fix?.let { f -> com.kuryelog.logic.orders.dataset.DatasetContract.point(f.lat, f.lon) }
+                val (day, rows) = recorder.rows(offers, now, SystemClock.elapsedRealtimeNanos(), SystemClock.elapsedRealtime(), courier, com.kuryelog.app.orders.Orders.weather.current())
+                if (rows.isNotEmpty()) rt.appendLive(day, rows)
             }
         }
     }

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.kuryelog.app.core.Ticker
 import com.kuryelog.logic.core.Clock
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.core.NotificationIds
@@ -22,10 +23,8 @@ import com.kuryelog.logic.map.reminders.ReminderSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -78,16 +77,14 @@ class ReminderRuntime private constructor(private val app: Context) {
             if (opened) permissionFlow.value = controller.wantsPermission
             publish()
         }, remoteToo = true)
-        scope.launch {
-            var n = 0
-            while (isActive) {
-                delay(1_000)
-                synchronized(lock) {
-                    controller.hideIfExpired()
-                    if (++n % CHECK_EVERY_S == 0) controller.check()
-                }
-                publish()
+        // S47 A2: süreçteki ortak 1 sn'lik saat; iç sayaç (20 sn'de bir `check`) gövdede, her tikte ilerler (yüklem yok: denetimin evresi korunur).
+        var n = 0
+        Ticker.shared.register("reminder", run = { scope.launch { it() } }) {
+            synchronized(lock) {
+                controller.hideIfExpired()
+                if (++n % CHECK_EVERY_S == 0) controller.check()
             }
+            publish()
         }
     }
 
