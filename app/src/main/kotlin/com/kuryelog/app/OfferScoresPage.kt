@@ -51,9 +51,9 @@ import java.time.ZoneId
  * [OfferScorePage]'den; burada yalnız çizim ve dokunuşlar. WEEM yalnız okur; yazdığı tek şey kuryenin kendi puanı.
  */
 @Composable
-fun OfferScoreSelector(lang: Lang, scoreTab: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun OfferScoreSelector(lang: Lang, tab: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
     val labels = remember(lang) { OfferScorePage.tabs(tl(lang)) }
-    Segmented(labels, if (scoreTab) 1 else 0, { onPick(it == 1) }, modifier, tags = listOf("orders-tab-orders", "orders-tab-scores"))
+    Segmented(labels, tab, onPick, modifier, tags = listOf("orders-tab-orders", "orders-tab-scores", "orders-tab-insights"))
 }
 
 /**
