@@ -366,7 +366,8 @@ class NavController(
                 return
             }
             val st = stateFlow.value
-            if (st.stops.isNotEmpty()) {
+            // S48-4: yalnız siparişten kendiliğinden açılmış (origin=order) duraklar varsa yeni hedef onların yerine geçer (kabul → alış → müşteri); kullanıcının rotası sorulur.
+            if (st.stops.isNotEmpty() && !st.stops.all { it.origin == NavOrigin.ORDER }) {
                 set(st.copy(pending = stop))
                 return
             }

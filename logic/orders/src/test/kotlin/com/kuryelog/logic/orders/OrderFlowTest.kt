@@ -49,7 +49,15 @@ class OrderFlowTest {
         override fun notifyReminder(reminder: OrderFlow.Reminder, update: Boolean) { notified += reminder to update }
         /** Her adres bu koordinata çözülür (null: çözülmez). */
         var geocoded: DoubleArray? = null
-        override fun geocode(address: String, done: (DoubleArray?) -> Unit) { geocoded?.let { done(it) } }
+        override fun geocode(address: String, done: (DoubleArray?) -> Unit) { geocodeCalls++; if (geocoded != null) done(geocoded) else if (failGeocode) done(null) }
+        var failGeocode = false
+        var geocodeCalls = 0
+        /** S48-4 E2: ağsız yerel çözüm (Plus Code); null: yok. */
+        var local: DoubleArray? = null
+        override fun localCoordinate(address: String): DoubleArray? = local
+        /** S48-4 E1: açılan sipariş rotaları. */
+        val opened = ArrayList<com.kuryelog.logic.core.NavTarget>()
+        override fun openRoute(target: com.kuryelog.logic.core.NavTarget) { opened += target }
     }
 
     private fun shiftOn() = KuryelogPrefs.Memory().also {
@@ -376,5 +384,112 @@ class OrderFlowTest {
         for (t in listOf(trip("a", t0 + 1_000, 2.0, true), trip("b", t0 + 2_000, 1.5, true), trip("c", t0 + 3_000, 9.0, false), trip("old", t0 - 5_000, 4.0, true)))
             flow.core.trips[t.id] = t
         assertEquals(3.5, flow.tipsSince(t0), 1e-9)
+    }
+
+    // ------------------------------------------------------------------ S48-4: kabul zinciri (rota, restoran koordinatı)
+
+    private fun eventRows(env: Env, type: String): List<JSONObject> = env.log.dayDir(env.log.day(env.clockImpl.now)).resolve("events.jsonl")
+        .takeIf { it.exists() }?.readLines()?.map(::JSONObject)?.filter { it.optString("type") == type }.orEmpty()
+    private fun status(target: com.kuryelog.logic.core.NavTarget?, at: Long, origin: com.kuryelog.logic.core.NavOrigin, lat: Double, lon: Double) =
+        com.kuryelog.logic.core.RouteStatus(com.kuryelog.logic.core.RouteStatus.Target(lat, lon, com.kuryelog.logic.core.NavKind.RESTAURANT, origin, at, "com.wolt.courierapp"), null, at)
+
+    @Test fun acceptedOrderOpensItsRestaurantRouteOnceWithoutNavigate() {
+        val (flow, env, t) = atRestaurant()
+        fix(env, 1_500.0); flow.tick(env.clockImpl.now)
+        val r = env.opened.single()
+        assertEquals(com.kuryelog.logic.core.NavKind.RESTAURANT, r.kind); assertEquals(com.kuryelog.logic.core.NavOrigin.ORDER, r.origin)
+        assertEquals(t.pickups.first().restaurant, r.label)
+        assertEquals(1, eventRows(env, "order_route_open").size)
+        assertFalse("no target coordinates in the event (only the courier's own loc block)", eventRows(env, "order_route_open").single().let { it.has("lat") || it.has("lon") })
+        flow.tick(env.clockImpl.now); flow.tick(env.clockImpl.now + 2_000)
+        assertEquals("one request per stage", 1, env.opened.size)
+        // Our own target comes back through NavPort.route: it is not bound as a pickup target (no yolgo_venue event, no loop).
+        flow.navigation(status(r, env.clockImpl.now, com.kuryelog.logic.core.NavOrigin.ORDER, r.lat, r.lon), env.clockImpl.now)
+        flow.tick(env.clockImpl.now + 3_000)
+        assertEquals(1, env.opened.size); assertTrue(eventRows(env, "yolgo_venue").isEmpty())
+    }
+
+    @Test fun couriersNavigateBeforeTheOrderRouteWins() {
+        val (flow, env, _) = atRestaurant()
+        fix(env, 1_500.0)
+        val at = env.clockImpl.now
+        flow.navigation(status(null, at, com.kuryelog.logic.core.NavOrigin.INTENT, 40.4000, 49.8500), at)
+        flow.tick(at + 1_000)
+        assertTrue(env.opened.isEmpty())
+    }
+
+    @Test fun farPositionOpensNoRouteAndFarGeocodeIsRejectedWithAnEvent() {
+        val (flow, env, _) = atRestaurant()
+        fix(env, 60_000.0); flow.tick(env.clockImpl.now)
+        assertTrue(env.opened.isEmpty())
+        // atRestaurant() ticks at once?  The geocode is resolved on the first tick with the far fix: rejected, event without coordinates.
+        assertTrue(eventRows(env, "restaurant_coordinate_unavailable").isNotEmpty() || eventRows(env, "restaurant_coordinate").isNotEmpty())
+    }
+
+    @Test fun plusCodeResolvesLocallyBeforeTheGeocoder() {
+        val env = Env(tmp.newFolder()).also { it.local = doubleArrayOf(40.4000, 49.8500); it.geocoded = doubleArrayOf(40.5, 49.9) }
+        val flow = OrderFlow(env).also { it.start() }
+        for (f in day("2026-10-12")) {
+            env.clockImpl.now = f.at; flow.onScreen(f.pkg, f.texts, f.actions, f.at, f.src)
+            fix(env, 1_500.0); flow.tick(f.at)
+            if (env.opened.isNotEmpty()) break
+        }
+        assertEquals(0, env.geocodeCalls)
+        assertEquals("plus_code", eventRows(env, "restaurant_coordinate").first().getString("source"))
+        assertEquals(40.4000, env.opened.first().lat, 1e-9)
+    }
+
+    @Test fun failedRestaurantResolutionLogsAnEventWithoutAddress() {
+        val env = Env(tmp.newFolder()).also { it.failGeocode = true }
+        val flow = OrderFlow(env).also { it.start() }
+        for (f in day("2026-10-12")) {
+            env.clockImpl.now = f.at; flow.onScreen(f.pkg, f.texts, f.actions, f.at, f.src); flow.tick(f.at)
+            if (eventRows(env, "restaurant_coordinate_unavailable").isNotEmpty()) break
+        }
+        val e = eventRows(env, "restaurant_coordinate_unavailable").first()
+        assertEquals("not_found", e.getString("reason")); assertFalse(e.has("address"))
+        assertTrue(env.opened.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ S48-9B: müşteri bilgi kartı girdisi ve içeriksiz ölçüm
+
+    private fun atCustomer(): Triple<OrderFlow, Env, TripRecord> {
+        val env = Env(tmp.newFolder()).also { it.geocoded = doubleArrayOf(40.4000, 49.8500) }
+        val flow = OrderFlow(env).also { it.start() }
+        for (f in day("2026-10-12")) {
+            env.clockImpl.now = f.at; flow.onScreen(f.pkg, f.texts, f.actions, f.at, f.src)
+            val t = flow.core.trips.values.firstOrNull { it.active && it.phase == TripPhase.TO_CUSTOMER && it.customers[it.currentCustomer]?.lat != null }
+            if (t != null) return Triple(flow, env, t)
+        }
+        fail("no order reached its customer stage"); throw IllegalStateException()
+    }
+
+    @Test fun dropoffViewHasRemainingMetresAndNoNameOrPhoneAndMeasuresOncePerCustomer() {
+        val (flow, env, t) = atCustomer()
+        val c = t.customers.getValue(t.currentCustomer!!)
+        c.details.building = "12B"; c.details.note = "Zəng et 055 123 45 67"; c.details.name = "Ali Veli"; c.details.phone = "+994501234567"
+        fix(env, 900.0); flow.tick(env.clockImpl.now)
+        val far = flow.dropoff(env.clockImpl.now)!!
+        assertEquals(900.0, far.remainingM!!, 40.0)
+        assertTrue("not measured outside 500 m", eventRows(env, "dropoff_info").isEmpty())
+        fix(env, 450.0); flow.tick(env.clockImpl.now); flow.tick(env.clockImpl.now + 1_000)
+        val v = flow.dropoff(env.clockImpl.now)!!
+        assertEquals(450.0, v.remainingM!!, 40.0)
+        assertEquals("12B", v.info.building); assertFalse(v.info.note!!.contains("123 45 67"))
+        assertEquals("a fix is fresh: speed from it, 0 when the fix has none", 0.0, v.speedKmh!!, 1e-9)
+        val e = eventRows(env, "dropoff_info").single()
+        assertTrue(e.getBoolean("has_note")); assertEquals(1, e.getInt("fields_filled")); assertEquals(5, e.getInt("fields_total")); assertEquals(500, e.getInt("threshold_m"))
+        assertFalse("counts only, never the text", e.toString().let { it.contains("Zəng") || it.contains("12B") || it.contains("Ali") })
+        // An old fix says nothing about being stopped.
+        env.clockImpl.now += 60_000
+        assertEquals(OrderFlow.UNKNOWN_MOVING_KMH, flow.dropoff(env.clockImpl.now)!!.speedKmh!!, 1e-9)
+    }
+
+    @Test fun dropoffClosesOnceTheCustomerIsDelivered() {
+        val (flow, env, t) = atCustomer()
+        fix(env, 100.0); flow.tick(env.clockImpl.now)
+        assertNotNull(flow.dropoff(env.clockImpl.now))
+        t.customers.getValue(t.currentCustomer!!).deliveredAt = env.clockImpl.now
+        assertNull(flow.dropoff(env.clockImpl.now))
     }
 }

@@ -93,4 +93,22 @@ class NavControllerOriginTest {
         assertEquals(NavOrigin.SEARCH, nav.state.value.stops.single().origin)
         assertEquals(NavOrigin.SEARCH, nav.routeStatus.value!!.target!!.origin)
     }
+
+    @Test
+    fun `S48-4 siparişten açılan rota yeni sipariş hedefiyle değişir, kullanıcının rotası ezilmez`() = runBlocking {
+        val nav = nav()
+        nav.openTarget(Stop(GeoPoint(40.4091, 49.8673), "Restoran", restaurant = true, origin = NavOrigin.ORDER, requestedAtMs = T0))
+        assertEquals("Restoran", nav.state.value.stops.single().label)
+        // Alıştan sonra müşteri: kendiliğinden açılan rota sorulmadan değişir.
+        nav.openTarget(Stop(GeoPoint(40.4200, 49.8700), "Müşteri (tahmini konum)", restaurant = false, origin = NavOrigin.ORDER, requestedAtMs = T0 + 1))
+        assertEquals("Müşteri (tahmini konum)", nav.state.value.stops.single().label)
+        assertNull(nav.state.value.pending)
+        // Kullanıcının "Navigate"i (intent) de siparişin kendi rotasının yerine geçer.
+        nav.openTarget(Stop(GeoPoint(40.4300, 49.8800), "Navigate", restaurant = false, origin = NavOrigin.INTENT, requestedAtMs = T0 + 2))
+        assertEquals("Navigate", nav.state.value.stops.single().label)
+        // Ama kullanıcının rotası varken sipariş hedefi yalnız bekleyen kart olur.
+        nav.openTarget(Stop(GeoPoint(40.4400, 49.8900), "Başka sipariş", restaurant = true, origin = NavOrigin.ORDER, requestedAtMs = T0 + 3))
+        assertEquals("Navigate", nav.state.value.stops.single().label)
+        assertEquals("Başka sipariş", nav.state.value.pending!!.label)
+    }
 }

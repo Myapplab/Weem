@@ -31,6 +31,10 @@ class OrdersTools(private val src: OrdersSource, lang: Lang) {
     val splitUnsupported = tl("Telefon bölünmüş ekranı açmadı. Son uygulamalar → uygulama simgesi → Bölünmüş ekran.", "Telefon bölünmüş ekranı açmadı. Son tətbiqlər → tətbiq ikonu → Bölünmüş ekran.")
     private val pickApps = tl("Ayarlar → Uygulamaları seç bölümünde Wolt Partner ve Bolt Food Courier'ı seç.", "Ayarlar → Tətbiqləri seç bölməsində Wolt Partner və Bolt Food Courier-i seç.")
 
+    val chainTitle = tl("Kabul zinciri (son teklif)", "Qəbul zənciri (son təklif)")
+    /** S48-4 E4: "zincir" satırları (teklif okundu / kabul / restoran adresi / koordinat / rota); teklif yoksa boş. */
+    fun chain(): List<String> = src.chain { tr, az -> tl(tr, az) }
+
     /** Araçlar yalnız vardiya açıkken görünür (Rawstats: iptal gözlemi vardiyasız kaydedilemez). */
     val visible get() = src.shiftOn()
 

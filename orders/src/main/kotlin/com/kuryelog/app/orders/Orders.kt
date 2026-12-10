@@ -15,6 +15,8 @@ import com.kuryelog.logic.core.KuryelogPrefs
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.core.LogStore
 import com.kuryelog.logic.core.DaySummary
+import com.kuryelog.logic.core.NavPort
+import com.kuryelog.logic.core.NavTarget
 import com.kuryelog.logic.core.OfferSummary
 import com.kuryelog.logic.core.OrderEvents
 import com.kuryelog.logic.core.ScooterBridge
@@ -73,6 +75,40 @@ object Orders {
     @Volatile var range: RangePort = RangePort.NONE
         private set
     fun bindRange(port: RangePort) { range = port }
+    /**
+     * S48-4 rota dikişi: `:app` bağlayana dek `NONE` (sipariş rotası açılmaz, rota durumu akışa gitmez). Rota durumu ([NavPort.route]) akışa
+     * ([OrderFlow.navigation]: D9/M20 hedefi, yinelenen açma denetimi) gider; [OrderFlow.Env.openRoute] [NavPort.open]'a ana iş parçacığında. `:orders` `:map`'i tanımaz.
+     */
+    @Volatile var navPort: NavPort = NavPort.NONE
+        private set
+    private var routeJob: Job? = null
+    private var walkJob: Job? = null
+    /** S48-5: adım sensörü yalnız hedefe ≤ 50 m kalındığında ([OrderFlow.walkArmed]) açılır; 2 sn'de bir denetlenir. */
+    private fun startWalkSensor(ctx: Context) {
+        if (walkJob != null) return
+        val app = ctx.applicationContext
+        val flow = flow(app)
+        val sensor = WalkSensor(app, flow)
+        walkJob = scope.launch {
+            while (true) {
+                Store.guarded(app, "walk_sensor") { sensor.sync(Store.shiftOn(app) && flow.walkArmed()) }
+                delay(2_000)
+            }
+        }
+    }
+    fun bindNav(ctx: Context, port: NavPort) {
+        navPort = port
+        routeJob?.cancel()
+        val flow = flow(ctx)
+        val app = ctx.applicationContext
+        routeJob = scope.launch {
+            port.route.collect { r -> Store.guarded(app, "order_nav_route") { flow.navigation(r, System.currentTimeMillis()) } }
+        }
+    }
+    /** S48-4 E2: yerel (ağsız) adres → koordinat, `:app` bağlar (Plus Code); bağlanana dek hep null. `:orders` `:map`'i tanımaz. */
+    @Volatile var localCoordinate: (String) -> DoubleArray? = { null }
+        private set
+    fun bindLocalCoordinate(resolve: (String) -> DoubleArray?) { localCoordinate = resolve }
     private var stepJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -151,6 +187,7 @@ object Orders {
     fun bind(ctx: Context) {
         Capture.sink = flow(ctx)
         CaptureState.host = OrdersHost
+        startWalkSensor(ctx)
     }
     /** ORDERS.md 4.2: `ShiftListeners` sırası `:app`'te — önce bu (cep nakdi M15, CASH PENDING M17), `core.dailyPack`'ten sonra [shiftHooks]. */
     fun cashPendingHooks(ctx: Context): ShiftMachine.Hooks = flow(ctx).cashPendingHooks
@@ -186,6 +223,9 @@ object Orders {
                 main.post { Store.guarded(ctx, "geocode") { done(result?.let { doubleArrayOf(it.latitude, it.longitude) }) } }
             }
         }
+        override fun scooterKmh(): Double? = Orders.scooter.live.value?.takeIf { it.fresh }?.scooter?.speedKmh
+        override fun localCoordinate(address: String): DoubleArray? = Orders.localCoordinate(address)
+        override fun openRoute(target: NavTarget) { main.post { Store.guarded(ctx, "order_route") { Orders.navPort.open(target) } } }
         override fun askCashTip(trip: TripRecord) { CashTipPrompt.ask(ctx, trip) }
         override fun askPocketCash(shiftStartMs: Long) { PocketCashPrompt.ask(ctx, shiftStartMs) }
         override fun notifyReminder(reminder: OrderFlow.Reminder, update: Boolean) { DeliveryReminder.notify(ctx, reminder, update) }

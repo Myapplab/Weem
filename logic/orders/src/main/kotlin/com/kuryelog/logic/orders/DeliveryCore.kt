@@ -166,7 +166,9 @@ data class TripRecord(val id: String, val pkg: String, val offer: OfferState?, v
     val lateMinutes get() = pickups.sumOf { p -> val ready = p.readyAt ?: p.readyObservedAt
         if (ready != null && p.pickedAt != null && p.arrivedAt != null) (p.pickedAt!! - maxOf(ready, p.arrivedAt!!)).coerceAtLeast(0) / 60000.0 else 0.0 }
 }
-data class CoreEvent(val type: String, val pkg: String, val at: Long, val offerId: String? = null, val tripId: String? = null, val reason: String? = null)
+data class CoreEvent(val type: String, val pkg: String, val at: Long, val offerId: String? = null, val tripId: String? = null, val reason: String? = null,
+    /** S48-4 E3: `accepted` olayında kabul dokunuşunun anı ("Accept" tıklaması); yoksa null (ekrandan çıkarılan kabul). */
+    val tapAt: Long? = null)
 /** How a presented offer ended ([type]/[reason] of its core event), kept for the decline window. */
 data class OfferOutcome(val offerId: String, val pkg: String, val at: Long, val type: String, val reason: String?, val optional: Boolean = false) {
     val countsAsDecline get() = DeliveryCore.countsAsDecline(type, reason, optional)
@@ -202,9 +204,9 @@ class DeliveryCore {
     private val penalties = HashMap<String, DeclineWindow>()
     /** Both decline counts at the moment of the last `penalty_offline` event per platform (for the penalties log). */
     val penaltyCounts: Map<String, DeclineWindow> get() = penalties
-    fun start() { running = true; idleSince.clear(); waitingSince.clear(); declineAt.clear(); declineDialogAt.clear(); bannerCount.clear(); lastMeaningfulAt.clear(); penaltyShown.clear() }
+    fun start() { running = true; acceptTaps.clear(); idleSince.clear(); waitingSince.clear(); declineAt.clear(); declineDialogAt.clear(); bannerCount.clear(); lastMeaningfulAt.clear(); penaltyShown.clear() }
     fun stop(at: Long): List<CoreEvent> {
-        running = false; idleSince.clear(); waitingSince.clear(); declineAt.clear()
+        running = false; acceptTaps.clear(); idleSince.clear(); waitingSince.clear(); declineAt.clear()
         val before = pending.values.associateBy { it.id }
         val out = pending.values.map { CoreEvent("offer_unconfirmed", it.pkg, at, it.id, reason = "manual_shift_stop") }.toMutableList()
         pending.clear()
@@ -332,7 +334,7 @@ class DeliveryCore {
                 bannerCount.remove(o.pkg)
                 trip = TripRecord("trip-${o.at}-${++sequence}", o.pkg, offer, o.at, missedOffer = offer == null)
                 trips[trip.id] = trip
-                out.add(CoreEvent("accepted", o.pkg, o.at, offer?.id, trip.id, if (offer == null) "active_screen_offer_missed" else "active_screen"))
+                out.add(CoreEvent("accepted", o.pkg, o.at, offer?.id, trip.id, if (offer == null) "active_screen_offer_missed" else "active_screen", tapAt = acceptTaps.remove(o.pkg)?.at?.takeIf { o.at - it in 0..ACCEPT_TAP_MAX_MS }))
                 // D25: Wolt's offer card said "Cash order" (11 Oct King Doner, Bonbon): the order is cash from its acceptance;
                 // the steps screen later only refreshes the amount.
                 if (offer?.data?.offerCash == true && trip.paymentMethod == null) {
@@ -711,6 +713,15 @@ class DeliveryCore {
         Regex("ready in\\s*(\\d+)\\s*min").find(n)?.groupValues?.get(1)?.toIntOrNull()?.let { p.readyHintAt = at + it * 60000L; return }
         if (Regex("ready for pickup|order is ready|is ready|hazirdir").containsMatchIn(n) && p.readyObservedAt == null) p.readyObservedAt = at
     }
+    /** S48-4 E3: son "Accept" dokunuşu (paket başına) ve dokunulan teklif; kabul onaylanınca ([CoreEvent.tapAt]) ya da süre dolunca silinir. */
+    data class AcceptTap(val at: Long, val offerId: String)
+    val acceptTaps = HashMap<String, AcceptTap>()
+    /** S48-4 E3: dokunuştan [ACCEPT_CONFIRM_MS] sonra hâlâ etkin kare (kabul) gelmediyse `accept_unconfirmed` (paket başına bir kez); servis saniyelik tikinden çağrılır. */
+    fun acceptTimeouts(now: Long): List<CoreEvent> {
+        val late = acceptTaps.filterValues { now - it.at > ACCEPT_CONFIRM_MS }
+        late.keys.forEach { acceptTaps.remove(it) }
+        return late.map { (pkg, tap) -> CoreEvent("accept_unconfirmed", pkg, now, tap.offerId, reason = "no_active_frame_in_20s", tapAt = tap.at) }
+    }
     fun click(pkg: String, text: String, at: Long): List<CoreEvent> {
         if (!running) return emptyList()
         val out = ArrayList<CoreEvent>()
@@ -725,6 +736,7 @@ class DeliveryCore {
             }
         } else if (p != null && (CourierParser.norm(text) == "return to offer details" || CourierParser.isAccept(text))) {
             p.declineClickAt = null; declineDialogAt.remove(pkg)
+            if (CourierParser.isAccept(text)) acceptTaps[pkg] = AcceptTap(at, p.id)
         }
         if (CourierParser.isDecline(text)) declineAt[pkg] = at
         val genericConfirm=CourierParser.norm(text) in setOf("confirm", "complete", "finish", "done", "✓", "✔", "teslim et", "tehvil ver")
@@ -851,6 +863,9 @@ class DeliveryCore {
     }
     companion object {
         const val SLIDER_TO_WAITING_MS = 30 * 60_000L
+        /** S48-4 E3: "Accept" dokunuşundan sonra etkin kare gelmezse `accept_unconfirmed` süresi; `tap_at` yalnız bu kadar yakın kabulde yazılır (1 dk). */
+        const val ACCEPT_CONFIRM_MS = 20_000L
+        const val ACCEPT_TAP_MAX_MS = 60_000L
         /** K33: a spinner counts only this soon after the slider frame it belongs to. */
         const val SPINNER_AFTER_SLIDER_MS = 10_000L
         /** Wolt's waiting map this long (stable) closes any Wolt trip still open. */

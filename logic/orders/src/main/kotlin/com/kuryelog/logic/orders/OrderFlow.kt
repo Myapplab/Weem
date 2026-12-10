@@ -15,6 +15,8 @@ import com.kuryelog.logic.core.LogStore
 import com.kuryelog.logic.core.LogTime
 import com.kuryelog.logic.core.ManualSessionPolicy
 import com.kuryelog.logic.core.NavKind
+import com.kuryelog.logic.core.NavOrigin
+import com.kuryelog.logic.core.NavTarget
 import com.kuryelog.logic.core.OfferSummary
 import com.kuryelog.logic.core.RouteStatus
 import com.kuryelog.logic.core.ScooterBridge
@@ -97,6 +99,12 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         fun tl(tr: String, az: String): String = tr
         /** Android `Geocoder.getFromLocationName(adres, 3)` ilk koordinatlı sonuç, arka planda; [done] kilit altında çağrılmaz. */
         fun geocode(address: String, done: (DoubleArray?) -> Unit) {}
+        /** S48-4 E2: ağsız yerel çözüm (adresteki Plus Code ya da koordinat; `:app` bağlar), yoksa null; [geocode]'dan önce denenir. */
+        fun localCoordinate(address: String): DoubleArray? = null
+        /** S48-4 E1: sipariş rotası ([OrderRoute]) açılır; Android tarafı ana iş parçacığında rota açma yoluna iletir (tek telefonda yerel, iki telefonda Provider yolu). */
+        fun openRoute(target: NavTarget) {}
+        /** S48-5: taze scooter hızı (km/sa, `:scooter` verirse; yürüyüş algısı sürerken titreşimi elemek için), yoksa null. */
+        fun scooterKmh(): Double? = null
         /** K32: nakit bahşiş sorusu (`CashTipPrompt.ask`, Android). */
         fun askCashTip(trip: TripRecord) {}
         /** M15: yeni vardiyanın başında "Şu an cebinde ne kadar nakit var?" (`PocketCashPrompt.ask`, Android); cevap [recordPocketCash]'e gelir. */
@@ -112,6 +120,10 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     @Volatile private var navSummary: String? = null
     @Volatile private var navSummaryAt = 0L
     private val restaurantCoords = HashMap<String, DoubleArray>()
+    /** S48-5: yürüyüşle varış (adım zamanları [steps] ile gelir; kural yalnız hedefe ≤ 50 m iken kurulur, [walkArmed]). */
+    private val walk = WalkArrival()
+    /** S48-4 E1: siparişten rota kuralı (açılmış aşamalar bellekte). */
+    private val orderRoute = OrderRoute()
     /** D9: the shift's GPS fixes for Wolt restaurant arrivals (memory only). */
     private val venues = VenueArrival()
     /** D9 + E8: the navigation target of the pickup first, the address geocode after it. */
@@ -493,6 +505,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             if (trip != null && e.type in ORDER_ENDS) { core.closeEnergy(trip); env.scooter.orderDone(trip.id, e.at); if (!trip.active) tripEnds[trip.id] = e.at }
             val j = JSONObject().put("t", env.log.ts(e.at)).put("type", e.type).put("pkg", e.pkg).put("offer_id", e.offerId).put("id", e.tripId).put("reason", e.reason)
                 .put("session_id", trip?.sessionId ?: core.pending[e.pkg]?.takeIf { it.id == e.offerId }?.sessionId ?: sessions.currentId(e.pkg))
+            e.tapAt?.let { j.put("tap_at", env.log.ts(it)) }
             trip?.let { j.put("record", RecordJson.trip(it)); j.put("gross", it.gross); j.put("net", it.net); j.put("total_min", it.actualMinutes); j.put("wait_min", it.waitMinutes); j.put("km", it.distanceM / 1000); j.put("restaurant", it.pickups.firstOrNull()?.restaurant) }
             core.pending[e.pkg]?.takeIf { it.id == e.offerId }?.let { j.put("offer", RecordJson.offer(it)); env.db.saveOffer(RecordJson.offer(it)) }
             if (e.offerId != null && e.type != "offer") {
@@ -549,7 +562,10 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     @Synchronized fun tick(now: Long) {
         if (!shiftOn() || !core.running) { reminder = null; return }
         pocketReminderCheck(now)
+        core.acceptTimeouts(now).takeIf { it.isNotEmpty() }?.let { process(it); persist(true) }
         bindNavTarget(now)
+        openOrderRoutes(now)
+        dropoffMeasure(now)
         val l = env.log.lastLocation
         // WEEM: Loc'ta `hasAccuracy` yok; Android bilinmeyen doğruluğu 0 verir, gerçek fix hep > 0 (ORDERS.md 16.1).
         val acc = l?.accM?.takeIf { it > 0.0 }
@@ -637,9 +653,76 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     }
     /** First line of the restaurant card and notification: the E15 ready counter ([Readiness.headline]: minutes left, time up, ready). */
     private fun readiness(p: PickupRecord, now: Long): String = Readiness.headline(Readiness.of(p, now)) { tr, az -> tl(tr, az) }
+    /** S48-9B: müşteri bilgi kartının girdisi: [key] sipariş:müşteri, [info] ad ve telefonsuz alanlar, [remainingM] müşteriye kalan rota (yoksa kuş uçuşu; varıldıysa 0),
+     *  [speedKmh] taze konumun hızı (konum yok ya da bayatsa [UNKNOWN_MOVING_KMH]: duruyor sayılmaz). */
+    data class DropoffView(val key: String, val info: DropoffCard.Info, val remainingM: Double?, val speedKmh: Double?)
+
+    /** S48-9B: vardiyadaki müşteri aşamasındaki siparişlerin en yakın müşterisi; teslim edilince ya da aşama bitince null (kart kapanır). */
+    @Synchronized fun dropoff(now: Long): DropoffView? {
+        if (!shiftOn() || !core.running) return null
+        val l = env.log.lastLocation
+        val acc = l?.accM?.takeIf { it > 0.0 }
+        val speed = l?.takeIf { now - it.atMs in 0..DROPOFF_FIX_MAX_AGE_MS }?.let { (it.speedMs ?: 0.0) * 3.6 } ?: UNKNOWN_MOVING_KMH
+        var best: DropoffView? = null
+        for (t in core.trips.values.filter { it.active && (it.phase == TripPhase.TO_CUSTOMER || it.phase == TripPhase.AT_CUSTOMER) }) {
+            val c = t.customers[t.currentCustomer] ?: continue
+            if (c.deliveredAt != null) continue
+            val leg = CustomerCard.routeFor(route, legStart(t), now)
+            val target = leg?.let { route?.target }
+            val straight = l?.let { CustomerCard.straight(it.atMs, it.lat, it.lon, acc, target?.lat ?: c.lat, target?.lon ?: c.lon, now) }
+            val remaining = if (t.phase == TripPhase.AT_CUSTOMER || c.arrivedAt != null) 0.0 else leg?.remainingM ?: straight
+            val v = DropoffView("${t.id}:${c.id}", DropoffCard.Info.of(c.details), remaining, speed)
+            if (best == null || (v.remainingM ?: Double.MAX_VALUE) < (best.remainingM ?: Double.MAX_VALUE)) best = v
+        }
+        return best
+    }
+    private val dropoffLogged = HashSet<String>()
+    /** S48-9B ölçüm (içeriksiz): müşteriye eşik mesafesine girince teslim başına bir kez, 500 m'de not var mıydı / kısaltılmış mıydı / alanlar dolu muydu (evet-hayır ve sayı). */
+    private fun dropoffMeasure(now: Long) {
+        val v = dropoff(now) ?: return
+        val m = DropoffCard.thresholdM(env.prefs.getInt(DropoffCard.KEY, DropoffCard.DEFAULT_M))
+        if (v.remainingM == null || v.remainingM > m || !dropoffLogged.add(v.key)) return
+        env.log.event("dropoff_info", JSONObject().put("trip", v.key.substringBefore(':')).put("threshold_m", m).put("has_note", v.info.hasNote)
+            .put("note_truncated", v.info.noteTruncated).put("has_address_details", !v.info.addressDetails.isNullOrBlank()).put("check_id", v.info.checkId)
+            .put("fields_filled", v.info.fieldsFilled).put("fields_total", 5))
+    }
+    /** S48-4 E2: restoran koordinatı: önce yerel çözüm (Plus Code), sonra Android `Geocoder`; konuma 50 km'den uzak sonuç reddedilir; olay kaydı koordinatsız. */
     private fun resolveRestaurant(key: String, address: String) {
         if (!geocodes.add("restaurant:$key:$address")) return
-        env.geocode(address) { result -> if (result != null) synchronized(this) { restaurantCoords[key] = doubleArrayOf(result[0], result[1]) } }
+        val tripId = key.substringBeforeLast(':'); val pickup = key.substringAfterLast(':').toIntOrNull() ?: 0
+        val done = { result: DoubleArray?, source: String -> synchronized(this) {
+            val here = env.log.lastLocation
+            val far = result != null && here != null && VenueArrival.metres(here.lat, here.lon, result[0], result[1]) >= OrderRoute.MAX_M
+            if (result != null && !far) {
+                restaurantCoords[key] = doubleArrayOf(result[0], result[1])
+                env.log.event("restaurant_coordinate", JSONObject().put("trip", tripId).put("pickup", pickup).put("source", source))
+            } else env.log.event("restaurant_coordinate_unavailable", JSONObject().put("trip", tripId).put("pickup", pickup).put("reason", if (far) "too_far" else "not_found"))
+        } }
+        val local = runCatching { env.localCoordinate(address) }.getOrNull()
+        if (local != null) done(local, "plus_code") else env.geocode(address) { done(it, "geocoder") }
+    }
+    /** S48-4 E1: kabul edilmiş siparişin restoranı (alıştan önce), alıştan sonra müşterisi için rota isteği ([OrderRoute]); Navigate kazanır. */
+    private fun openOrderRoutes(now: Long) {
+        val l = env.log.lastLocation ?: return
+        val cands = ArrayList<OrderRoute.Candidate>()
+        val target = route?.freshTarget(now)?.takeIf { it.origin == NavOrigin.INTENT }
+        for (t in core.trips.values.filter { it.active }.sortedBy { it.acceptedAt }) {
+            if (t.phase == TripPhase.TO_RESTAURANT) {
+                val i = t.pickups.indexOfFirst { it.pickedAt == null }; if (i < 0) continue
+                val key = "${t.id}:$i"; val g = restaurantCoords[key] ?: continue
+                val intent = navVenues.containsKey(key) || target?.let { it.kind != NavKind.CUSTOMER && it.requestedAtMs >= VenueArrival.from(t, i) } == true
+                cands += OrderRoute.restaurant(t, i, g[0], g[1], intent)
+            } else if (t.phase == TripPhase.TO_CUSTOMER) {
+                val c = t.customers[t.currentCustomer]?.takeIf { it.deliveredAt == null } ?: continue
+                val la = c.lat ?: continue; val lo = c.lon ?: continue
+                val intent = target?.let { it.kind != NavKind.RESTAURANT && it.requestedAtMs >= (legStart(t) ?: t.acceptedAt) } == true
+                cands += OrderRoute.customer(t, c, la, lo, intent) { tr, az -> tl(tr, az) }
+            }
+        }
+        if (cands.isEmpty()) return
+        val req = orderRoute.next(cands, route, l.lat to l.lon, now) { java.util.UUID.randomUUID().toString() } ?: return
+        env.log.event("order_route_open", JSONObject().put("trip", req.tripId).put("stage", req.target.kind.key).put("source", "order"))
+        try { env.openRoute(req.target) } catch (e: Exception) { failure("order_route", e) }
     }
     private fun resolve(tripId: String, customerId: String, address: String) {
         val key = "$tripId:$customerId:$address"; if (!geocodes.add(key)) return
@@ -670,10 +753,17 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         val age = (env.clock.monoMs() - fix.elapsedMs).coerceAtLeast(0)
         venues.add(VenueArrival.Fix(now - age, fix.lat, fix.lon, if (fix.hasAccuracy) fix.accuracy.toDouble() else null, speedMps?.let { it * 3.6 }))
         // M19: the customer arrival from the same fix.
-        val events = (venues.live(core, ::venueOf, now, ::navOf) + venues.customers(core, ::customerCoord, now, ::customerNavOf)).takeIf { it.isNotEmpty() } ?: return
+        val base = venues.live(core, ::venueOf, now, ::navOf) + venues.customers(core, ::customerCoord, now, ::customerNavOf)
+        // S48-5: yürüyüşle varış en sonda (ilk gelen varış kalır; yalnız bekleme varışını düzeltir).
+        val walked = walk.arrivals(core, fix, now - age, speedMps?.let { it * 3.6 }, env.scooterKmh(), now, ::venueOf, ::navOf, ::customerCoord, ::customerNavOf)
+        val events = (base + walked).takeIf { it.isNotEmpty() } ?: return
         env.observer.events(now, events, emptyMap(), core, sessions.openSessions(), idleUpdate = false)
         process(events); persist(true)
     }
+    /** S48-5: Android adım sensörünün bir adımı ([atMs] duvar saatinde). Yalnız [walkArmed] iken dinlenir. */
+    @Synchronized fun steps(atMs: Long) { walk.detector.step(atMs) }
+    /** S48-5: hedefe ≤ 50 m kalındı (yürüyüş kuralı kurulu): adım sensörü yalnız o zaman açılır. */
+    @Synchronized fun walkArmed(): Boolean = walk.armed
     /** E8: the navigation state (WEEM `NavPort.route`; Rawstats `YolGoNavReader`), kept in memory. */
     @Synchronized fun navigation(state: RouteStatus?, now: Long) {
         if (!shiftOn() || !core.running) return
@@ -903,6 +993,9 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     companion object {
         const val OFFER_VISIBLE_MS = 2_500L
+        /** S48-9B: kartın hızı için konum bu kadar taze olmalı; yoksa ya da bayatsa hız [UNKNOWN_MOVING_KMH] (duruyor sayılmaz). */
+        const val DROPOFF_FIX_MAX_AGE_MS = 10_000L
+        const val UNKNOWN_MOVING_KMH = 99.0
         const val NOTIFY_TO_CARD_MS = 30_000L
         const val PHONE_WINDOW_MS = 60_000L
         const val OPEN_SESSIONS = "onlineSessions.v1"
