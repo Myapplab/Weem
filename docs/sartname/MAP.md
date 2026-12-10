@@ -1053,6 +1053,7 @@ Nedenler: `route` (yeni hedef; varsayılan), `reroute` (sapma), `prefs` (sokak/�
 - **`routeOrigin`** (:190-202, saf): son ve Android'in bilinen son konumundan en yenisi; doğruluk 0–150 m, geçerli ve `(0,0)` değil, yaş −5 sn…3 dk.
 - **İzin** (:204-214): konum servisi kapalı → `serviceOff`; izin `denied` ise iste; `always`/`whileInUse` yeterli.
 - **Pusula** (`MainActivity.kt:340-374`, `compass.dart`, `heading_filter.dart`): döndürme vektörü; telefon dikse (`|rot[8]| < 0.7`, gidonda) arka kameranın yönü, yataysa üst kenar; Bakü manyetik sapması `GeomagneticField(40.40, 49.87, 0)` eklenir; ≥100 ms ve ≥1,5° değişimde gönderilir; önde açılır, arkada kapanır. Dart'ta `compass = eski + fark·0.35` (360 sarması); `HeadingFilter` ağırlık 0.4 (dönüşte 0.85, Bölüm 6). Pusula yalnız konum okunun yönü içindir; rota başlangıç yönü GPS'ten.
+- **Pusula güvenilirliği (WEEM S47 B1):** sensör doğruluğu `LOW`/`UNRELIABLE`/bilinmeyen (`< 2` ya da `> 3`) ya da `TYPE_MAGNETIC_FIELD` büyüklüğü `[20, 70]` µT dışındaysa pusula güveni hemen düşer (`CompassTrust`); geri gelmesi için kesintisiz 3 sn iyi durum gerekir (sensör yoksa yalnız doğruluk, hiç rapor yoksa güvenli). Güvenilmezken `PuckHeading.current` yalnız `anchorCourse ?: fallback` döner (pusula dönüşü eklenmez, 60 sn çapa süresi uygulanmaz) ve `onFix` pusulası `null`dır; güven dönünce çapa pusulası sonraki GPS okumasına kadar `null` kalır.
 
 ### 7.7 Takip döngüsü (`_onPosition`, :806-864)
 
