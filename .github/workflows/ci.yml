@@ -1,4 +1,4 @@
-# PR denetimi: saf Kotlin testleri (logic/), Android birim testleri, lint, .dev + release derleme ve kimlik denetimi.
+# PR denetimi: saf Kotlin testleri (logic/), Android birim testleri (debug), lint, .dev derleme ve kimlik denetimi. Release (R8, kimlik, release testleri) yalnız apk.yml'de.
 # Actions dakikası kısıtlı (ayda 2.000, kurye_nav ile ortak): yalnız PR ve elle; .md, docs/, .claude/ ve tools/test.sh hariç.
 name: CI
 
@@ -29,6 +29,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Android SDK
         run: bash tools/setup-android-sdk.sh
       - name: Kimlik betiği (kabuk sözdizimi)
@@ -36,11 +38,9 @@ jobs:
       - name: logic/ testleri (saf Kotlin)
         run: ./gradlew -p logic test --console=plain
       - name: Android birim testleri, lint, derleme
-        run: ./gradlew test lintDebug assembleDebug assembleRelease --console=plain
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain
       - name: Kimlik denetimi (.dev)
         run: ci/check_identity.sh app/build/outputs/apk/debug/app-debug.apk com.kuryelog.app.dev
-      - name: Kimlik denetimi (release)
-        run: ci/check_identity.sh app/build/outputs/apk/release/app-release.apk com.kuryelog.app
       - name: Raporlar (hata olursa)
         if: failure()
         uses: actions/upload-artifact@v4
