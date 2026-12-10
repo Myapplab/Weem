@@ -61,6 +61,12 @@ data class MapSettings(
      * doğrulanmadı). Kalan enerji ve menzil (N5, Y9) iç paket + harici yüzde × bu değer.
      */
     val externalPackWh: Double = DEFAULT_EXTERNAL_PACK_WH,
+    /** S48-16: harici batarya bitince (ve ana ≤ [goHomeMainPct]) "eve dön?" uyarısı; ekranda yalnız aç/kapa. */
+    val goHomeExternalAlert: Boolean = true,
+    val goHomeMainPct: Double = 50.0,
+    /** S48-12: haritada bina erişimi işaretleri ve teslimden sonra "scooter binaya girebildi mi?" sorusu. */
+    val showBuildingLayer: Boolean = true,
+    val askBuildingAccess: Boolean = true,
 ) {
     val vehicle: VehicleProfile get() = VehicleProfile.byId(vehicleId)
 
@@ -146,6 +152,10 @@ object MapSettingsCodec {
         .put("showBikewayLayer", s.showBikewayLayer)
         .put("showEarningsLayer", s.showEarningsLayer)
         .put("externalPackWh", s.externalPackWh)
+        .put("goHomeExternalAlert", s.goHomeExternalAlert)
+        .put("goHomeMainPct", s.goHomeMainPct)
+        .put("showBuildingLayer", s.showBuildingLayer)
+        .put("askBuildingAccess", s.askBuildingAccess)
 
     private fun fromJson(j: JSONObject): MapSettings {
         val d = MapSettings()
@@ -198,6 +208,10 @@ object MapSettingsCodec {
             showBikewayLayer = bool("showBikewayLayer", d.showBikewayLayer),
             showEarningsLayer = bool("showEarningsLayer", false),
             externalPackWh = n("externalPackWh", d.externalPackWh).takeIf { it.isFinite() }?.coerceIn(0.0, MapSettings.MAX_EXTERNAL_PACK_WH) ?: d.externalPackWh,
+            goHomeExternalAlert = bool("goHomeExternalAlert", d.goHomeExternalAlert),
+            goHomeMainPct = n("goHomeMainPct", d.goHomeMainPct).takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: d.goHomeMainPct,
+            showBuildingLayer = bool("showBuildingLayer", d.showBuildingLayer),
+            askBuildingAccess = bool("askBuildingAccess", d.askBuildingAccess),
         )
     }
 

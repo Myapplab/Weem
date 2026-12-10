@@ -203,6 +203,15 @@ class DayRuntime private constructor(private val app: Context) {
     fun activeDay(): DayState? = if (remote) viewFlow.value.state.takeIf { it.active }?.let { DayState.fromJson(it.toJson()) }
         else synchronized(lock) { controller.view.state.takeIf { it.active }?.let { DayState.fromJson(it.toJson()) } }
 
+    /** S48-11/16: eve dönüş sürüyor mu (2 telefonda Provider'da Receiver'ın gününden). */
+    fun homeReturning(): Boolean = if (remote) viewFlow.value.state.homeReturnAtMs != null else synchronized(lock) { controller.homeReturning }
+
+    /** S48-12: teslim edilen siparişin bina noktası (müşteri hedefi → varış noktası); yoksa null. */
+    fun deliveredPoint(n: Int) = synchronized(lock) { controller.deliveredPoint(n) }
+
+    /** S48-16: açık sipariş var (`OrderEvents.stages`); kaynak bağlı değilse false. */
+    fun busy(): Boolean = events.stages.value.busy
+
     /** Onaylanmış ışık sayısı (`LightsDb.confirmed`; gün raporunda `lightsLearned`). */
     fun lightsConfirmed() = synchronized(lock) { controller.lights.confirmed }
 

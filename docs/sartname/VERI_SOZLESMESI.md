@@ -167,7 +167,7 @@ Anahtarların anlamı WEEM `:map` ayarları için başvurudur; değerler WEEM'de
 
 | Anahtar | İçerik | WEEM (S1) |
 |---|---|---|
-| `settings.v1` | JSON AppSettings: araç `g3`, enerji katsayıları (`flatWhPerM` 0.0135, `climbWhPerM` 0.38 …), hızlar (`flatKmh` 28.5, `climbKmh` 18.5, `walkKmh` 4.5), eğim/batarya eşikleri, **ev**, `lang`, `lightMaxM` … WEEM yeni alan `externalPackWh` (double · 468, 0–3000; S47 B2a, `MAP.md` 14.2) | yeniden girilir |
+| `settings.v1` | JSON AppSettings: araç `g3`, enerji katsayıları (`flatWhPerM` 0.0135, `climbWhPerM` 0.38 …), hızlar (`flatKmh` 28.5, `climbKmh` 18.5, `walkKmh` 4.5), eğim/batarya eşikleri, **ev**, `lang`, `lightMaxM` … WEEM yeni alan `externalPackWh` (double · 468, 0–3000; S47 B2a, `MAP.md` 14.2); S48: `goHomeExternalAlert` (bool · true), `goHomeMainPct` (double · 50, 0–100), `showBuildingLayer` (bool · true), `askBuildingAccess` (bool · true) | yeniden girilir |
 | `streets.approved`, `streets.blocked`, `streets.steep`, `streets.names`, `streets.hours.v1`, `streets.blocked.legacy.v1`, `streets.blocked.migrated.v2` | sokak kararları (Y8) | yeniden girilir |
 | `streets.bikeway.v1` | elle bisiklet yolları `wayId\|ad` (Y15) | yeniden girilir |
 | `lights.v1` | ışık veritabanı (Y11) | yeniden girilir |
@@ -261,9 +261,11 @@ Uygulamanın özel deposunda, ek şifresiz (öteki kayıtlar gibi); yedeğe ve d
 |---|---|---|
 | `files/map/roads/<anahtar>.json` | Y12 yol bilgisi (YolGo'da `roads.*` tercihleri; birebir JSON, sıfırdan öğrenilir, S3) | `MAP.md` 9.10 |
 | `files/map/manual-marks.json` | elle kötü noktalar (YolGo `files/surface-v2/manual-marks.json` biçimi; SORU-Q1) | `MAP.md` 9.10 |
+| `files/map/buildings.v1.json` | S48-12 bina erişimi defteri `{"v":1,"buildings":[{"k":"b:<iy>:<ix>","lat","lon","venue","a":[{"t","ok"}]}]}` (son 5 cevap, en çok 2.000 bina; adres/müşteri yok) | `MAP.md` 5.10 |
 | `files/map/weather.json` | hava önbelleği (öneri; YolGo `duzyol_weather` → `report`) | `MAP.md` 10.11 |
 | `files/map/logs/` | sürüş günlüğü `YYYY-MM-DD.jsonl`, sürüşler `…_ride_<ms>.jsonl`, gün raporu `…_HHMM.gun.json` (eski `….gun.json` okunur), rota kaydı `…_route_<ms>.json` (`duzyol-route-v1`); adlar ve biçimler 7.3 ile aynı; dışa aktarma `duzyol-journal-v1` | `MAP.md` 12.2–12.6 |
 | `files/TeklifVeriSeti/<gün>/…`, ZIP `WEEM_teklif_<klasör>.zip` | teklif veri seti (`:orders`; `yolgo-poll.jsonl` hariç YolGo ile aynı dosyalar; ZIP adı metin onayı M-13-1) | `MAP.md` 13.2, 13.7, 13.11 |
+| `files/TeklifVeriSeti/<gün>/between.jsonl`, kökte `.between-open.json` | S48-11 siparişler arası satırlar (bitiş günü; koordinat 5 ondalık, ev 150 m maskeli, müşteri/adres yok) ve açık aralığın geçici durumu (mühre girmez) | `MAP.md` 13.22 |
 
 Tam dosya yazımı `.tmp` + `rename`, ekleme dosyaları ekleme kipinde; okunamayan JSON silinmez, `<ad>.damaged-<ms>` olarak saklanır (`MAP.md` 14.4). Android yedeğine (1) ve haftalık şifreli yedeğe (S22) bugün girmez (soru `MAP.md` 17.1 #15).
 

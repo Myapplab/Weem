@@ -55,6 +55,13 @@ class DayController(private val prefs: MapPrefs, private val lang: () -> Lang) {
 
     val view: DayView get() = DayView(engine.s, tracker.sinceMs, tracker.lightAt)
 
+    /** S48-11/16: eve dönüş ölçümü sürüyor ("Eve git" basıldı, eve varılmadı). */
+    val homeReturning: Boolean get() = engine.s.homeReturnAtMs != null
+
+    /** S48-12: teslim edilen [n]. siparişin bina noktası ([pointOf]); sipariş yoksa null. */
+    fun deliveredPoint(n: Int): GeoPoint? =
+        (engine.s.orders.lastOrNull { it.n == n } ?: lastDay?.orders?.lastOrNull { it.n == n })?.let { pointOf(it) }
+
     private val road: (Double, Double) -> RoadInfo = { lat, lon -> roads(lat, lon, latestAccuracy) }
 
     fun startDay(atMs: Long, reason: String = "manual"): DayStep {
@@ -243,6 +250,14 @@ class DayController(private val prefs: MapPrefs, private val lang: () -> Lang) {
     }
 
     companion object {
+        /** S48-12: müşteri hedefi (çözülmüş adres) → müşteriye varış noktası → null (çağıran son fix'e düşer). */
+        fun pointOf(o: OrderRec): GeoPoint? {
+            o.customerTarget?.let { return it }
+            val lat = o.custLat
+            val lon = o.custLon
+            return if (lat != null && lon != null) GeoPoint(lat, lon) else null
+        }
+
         const val DAY_KEY = "shift.v1"
         const val LAST_KEY = "shift.last"
         const val FOLLOW_KEY = "courier.follow.v1"

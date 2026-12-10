@@ -970,6 +970,21 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** WEEM `OrderEvents.stages` (E8). */
     @Synchronized fun stages(now: Long = now()) = OrderStages.of(core.trips.values, { tripEnds[it] }, now)
 
+    /** S48-11 siparişler arası kayıt için anlık okuma (davranış değişmez): açık sipariş, çevrimiçi platformlar, Wolt boost %, son biten sipariş, açık siparişin teklifi, kümülatif teklif sayısı. */
+    data class BetweenProbe(val busy: Boolean, val online: Set<String>, val boostPct: Double?, val lastEnded: com.kuryelog.logic.orders.dataset.BetweenOrders.Ended?,
+                            val accepted: OfferState?, val offersSeen: Map<String, Int>)
+
+    @Synchronized fun betweenProbe(now: Long = now()): BetweenProbe {
+        val online = sessions.openSessions().mapNotNull { Platforms.of(it.pkg) }.toSet()
+        val boost = CourierParser.WOLT.mapNotNull { boosts.currentPct(it, now) }.maxOrNull()
+        val ended = stages(now).trips.filter { !it.active && it.outcome != null && it.endedAtMs != null }.maxByOrNull { it.endedAtMs!! }
+            ?.let { com.kuryelog.logic.orders.dataset.BetweenOrders.Ended(it.outcome!!.key, it.endedAtMs!!, Platforms.of(it.platformPackage)) }
+        val accepted = core.trips.values.filter { it.active }.maxByOrNull { it.acceptedAt }?.offer?.copy()
+        val seen = HashMap<String, Int>()
+        for ((pkg, n) in seenOffers) Platforms.of(pkg)?.let { seen[it] = (seen[it] ?: 0) + n }
+        return BetweenProbe(hasOpenOrder(), online, boost, ended, accepted, seen)
+    }
+
     @Synchronized fun reloadImportedStats() {
         init(); endedShifts.clear(); rebuildRecords()
     }

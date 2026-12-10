@@ -3,6 +3,7 @@ package com.kuryelog.app.map
 import android.content.Context
 import android.os.SystemClock
 import com.kuryelog.app.core.Store
+import com.kuryelog.logic.orders.dataset.BetweenOrders
 import com.kuryelog.logic.orders.dataset.DailyLogSecret
 import com.kuryelog.logic.orders.dataset.DatasetContract
 import com.kuryelog.logic.orders.dataset.DatasetFiles
@@ -98,6 +99,21 @@ class AppDatasetRuntime(private val ctx: Context) : DatasetRuntime {
         for (r in rows) DatasetFiles.append(root, day, DatasetRecorder.FILE, r)
     }
 
+    /** S48-11: siparişler arası satır (`between.jsonl`, bitiş gününün klasörü). */
+    fun appendBetween(day: String, row: JSONObject) = synchronized(LOCK) { DatasetFiles.append(root, day, BetweenOrders.FILE, row) }
+
+    /** S48-11: açık aralığın kalıcı durumu (`.between-open.json`, kökte; mühre girmez); null → silinir. */
+    fun saveBetweenOpen(raw: String?) = synchronized(LOCK) {
+        root.mkdirs()
+        val file = File(root, BetweenOrders.OPEN_FILE)
+        if (raw == null) { file.delete(); return@synchronized }
+        val temp = File(root, BetweenOrders.OPEN_FILE + ".tmp")
+        temp.writeText(raw)
+        if (!temp.renameTo(file)) { file.delete(); temp.renameTo(file) }
+    }
+
+    fun readBetweenOpen(): String? = synchronized(LOCK) { File(root, BetweenOrders.OPEN_FILE).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() } }
+
     /** Elle ekleme (MAP.md 13.9): yapılandırılmış satır ya da seçilen görüntünün opak kopyası + satırı. */
     fun addManual(day: String, row: JSONObject) = synchronized(LOCK) { DatasetFiles.append(root, day, DatasetManual.FILE, row) }
 
@@ -153,6 +169,15 @@ object DatasetRecording {
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     @Volatile private var started = false
 
+    // S48-11 siparişler arası kayıt (`between.jsonl`): tek kilit altında durum makinesi; açık aralık 30 sn'de bir `.between-open.json`'a.
+    private val between = BetweenOrders { ZoneId.systemDefault() }
+    private val betweenLock = Any()
+    private var betweenRestored = false
+    private var betweenSavedAt = 0L
+    private var betweenWasOpen = false
+    /** Biten vardiyanın başlangıcı: kapanış ile `ShiftHub`'ın kapanması arasındaki tik yeni aralık açmasın. */
+    private var betweenEndedShift: Long? = null
+
     fun start(app: Context) {
         if (started) return
         started = true
@@ -178,6 +203,11 @@ object DatasetRecording {
             }
         }
         // S47 A2: süreçteki ortak 1 sn'lik saat; vardiya açıkken ya da (S48-2 b) vardiya kapalı ama Wolt/Bolt çevrimiçiyken.
+        scope.launch { runCatching { synchronized(betweenLock) { restoreBetween(rt) } } }
+        com.kuryelog.app.core.Ticker.shared.register("between", active = { betweenOn(app) }, run = { scope.launch { it() } }) {
+            if (!betweenOn(app)) return@register
+            runCatching { synchronized(betweenLock) { tickBetween(app, rt, recorder) } }
+        }
         com.kuryelog.app.core.Ticker.shared.register("dataset", active = { recordingOn(app) }, run = { scope.launch { it() } }) {
             if (!recordingOn(app)) return@register
             runCatching {
@@ -191,6 +221,44 @@ object DatasetRecording {
         }
     }
 
+    /**
+     * S48-11: vardiya açıkken ve bu telefon Receiver değilken (2 telefon: sonra; Receiver'da sipariş yok → tek uzun aralık yazılmasın). Provider'da
+     * `lastFix` yoksa satır konumsuz yazılır.
+     */
+    private fun betweenOn(app: Context): Boolean = com.kuryelog.app.core.ShiftHub.state.value.active &&
+        com.kuryelog.app.link.LinkHub.role.value != com.kuryelog.logic.link.LinkRole.RECEIVER
+
+    /** Süreç açılışı: kalan açık aralık `gap` ile kapanır (bir kez). Çağıran [betweenLock] altında. */
+    private fun restoreBetween(rt: AppDatasetRuntime) {
+        if (betweenRestored) return
+        betweenRestored = true
+        between.restore(rt.readBetweenOpen(), System.currentTimeMillis(), SystemClock.elapsedRealtimeNanos())?.let { (d, r) -> rt.appendBetween(d, r) }
+        rt.saveBetweenOpen(null)
+    }
+
+    private fun tickBetween(app: Context, rt: AppDatasetRuntime, recorder: DatasetRecorder) {
+        restoreBetween(rt)
+        val shift = com.kuryelog.app.core.ShiftHub.state.value
+        if (shift.startedAtMs != null && shift.startedAtMs == betweenEndedShift) return
+        val now = System.currentTimeMillis()
+        val mono = SystemClock.elapsedRealtimeNanos()
+        val probe = com.kuryelog.app.orders.Orders.flow(app).betweenProbe(now)
+        val fix = NavRuntime.get(app).lastFix?.let { BetweenOrders.Fix(it.atMs, it.lat, it.lon, it.accuracyM, it.speedMps) }
+        val home = com.kuryelog.app.core.Home.point(app)?.let { it.lat to it.lon }
+        val accepted = probe.accepted?.let { o ->
+            recorder.feedOffer(o)?.let { DatasetContract.offer(it, now, mono, null, MapSettingsRepo.settings(app).value.region, ZoneId.systemDefault()) }
+        }
+        val sample = BetweenOrders.Sample(now, mono, probe.busy, probe.online, fix, probe.boostPct, com.kuryelog.app.orders.Orders.weather.current(),
+            DayRuntime.get(app).homeReturning(), probe.offersSeen, home, shift.startedAtMs)
+        between.tick(sample, probe.lastEnded, accepted)?.let { (d, r) -> rt.appendBetween(d, r) }
+        val open = between.isOpen
+        if (open != betweenWasOpen || (open && now - betweenSavedAt >= 30_000)) {
+            betweenSavedAt = now
+            betweenWasOpen = open
+            rt.saveBetweenOpen(between.encode())
+        }
+    }
+
     private fun recordingOn(app: Context): Boolean = com.kuryelog.logic.orders.dataset.DatasetCatchUp.recordingOn(
         com.kuryelog.app.core.ShiftHub.state.value.active, runCatching { com.kuryelog.app.orders.Orders.flow(app).platformOnline() }.getOrDefault(false))
 
@@ -199,6 +267,15 @@ object DatasetRecording {
         override fun onEnd(startMs: Long, nowMs: Long, reason: String) {
             val rt = AppDatasetRuntime(app)
             Thread({
+                // S48-11: açık aralık `shift_end` ile, mühürden önce dosyada.
+                runCatching {
+                    synchronized(betweenLock) {
+                        betweenEndedShift = startMs
+                        between.shiftEnd(nowMs, SystemClock.elapsedRealtimeNanos())?.let { (d, r) -> rt.appendBetween(d, r) }
+                        betweenWasOpen = false
+                        rt.saveBetweenOpen(null)
+                    }
+                }
                 runCatching { rt.writeShift(startMs, nowMs) }
                 for (d in com.kuryelog.logic.orders.dataset.DatasetShifts.days(startMs, nowMs, ZoneId.systemDefault())) {
                     runCatching { kotlinx.coroutines.runBlocking { rt.collect(d) } }

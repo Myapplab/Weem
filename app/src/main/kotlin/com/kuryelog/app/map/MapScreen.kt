@@ -283,6 +283,22 @@ private fun LiveMap(
             }
         }
     }
+    // S48-12: bina erişimi işaretleri (katman açık ve yakınlık ≥ 15); defter değişince yeniden seçilir. Bina listede önce: POI'lerin altında çizilir.
+    val buildingRt = remember { BuildingRuntime.get(ctx) }
+    val buildingRev by buildingRt.book.revision.collectAsState()
+    val showBuildings = settings.showBuildingLayer
+    val buildingMarkers by produceState(emptyList<MapMarker>(), poiCenter, poiZoom, cc.viewport, buildingRev, showBuildings) {
+        val c = poiCenter
+        val viewport = cc.viewport
+        if (!showBuildings || c == null || viewport == IntSize.Zero || poiZoom < BUILDING_MIN_ZOOM) { value = emptyList(); return@produceState }
+        val wDp = with(density) { viewport.width.toDp().value.toDouble() }
+        val hDp = with(density) { viewport.height.toDp().value.toDouble() }
+        val z = poiZoom
+        value = withContext(Dispatchers.Default) {
+            val box = PoiLayerRules.bounds(c.lat, c.lon, wDp, hDp, z, PoiLayerRules.SELECT_MARGIN)
+            buildingRt.mapMarkers(box.south, box.west, box.north, box.east)
+        }
+    }
     // S48-7: süren ışık beklemesinin yerinde nabız atan işaret; nabız adımı yalnız ışık bekleme sürerken (≈225 ms) değişir.
     val lightAt = day.lightAt
     val pulseStep by produceState(0, lightAt != null && visible) {
@@ -292,8 +308,8 @@ private fun LiveMap(
             delay(LightWaitPulse.PERIOD_MS / LightWaitPulse.STEPS)
         }
     }
-    val markers = remember(routeMarkers, poiMarkers, lightAt, if (lightAt == null) 0 else pulseStep) {
-        if (lightAt == null) routeMarkers + poiMarkers else routeMarkers + poiMarkers + LightWaitPulse.marker(lightAt, pulseStep)
+    val markers = remember(buildingMarkers, routeMarkers, poiMarkers, lightAt, if (lightAt == null) 0 else pulseStep) {
+        if (lightAt == null) buildingMarkers + routeMarkers + poiMarkers else buildingMarkers + routeMarkers + poiMarkers + LightWaitPulse.marker(lightAt, pulseStep)
     }
     // S47 C1b: kazanç haritası. Toplamlar arka planda (EarningsHeatStore); katman yalnız açıkken hesaplanır/çizilir, kapalıyken harita aynı.
     // Konum (fix başına) burada okunmaz: öneri döngüsü kendi korutininde örnekler (rememberEarningsHint); ekran yalnız metin değişince yeniden oluşur.
@@ -342,7 +358,8 @@ private fun LiveMap(
     val panelActions = remember(navCtl, runtime) { RoutePanelActions(
         acceptPending = { navCtl.acceptPending(it) }, dismissPending = navCtl::dismissPending, retry = { navCtl.requestReplan() },
         clear = { navCtl.clearRoute(); panelOpen = false }, dismissArrived = navCtl::dismissArrived, goHome = runtime::goHome,
-        dismissHomeSuggest = navCtl::dismissHomeSuggest,
+        dismissHomeSuggest = runtime::dismissHomeSuggest,
+        buildingAccess = { pt -> BuildingRuntime.get(ctx).accessAt(pt) },
     ) }
     val tabActions = remember(cc) {
         MapTabActions(
@@ -389,7 +406,11 @@ private fun LiveMap(
         toast = { NavToastBanner(toast, dark); DayToastBanner(banner, dark) },
         routePanel = { if (panelOpen && nav.hasPanelInfo()) RoutePanel(nav, lang, dark, panelActions) },
         // Y12 kartları (MAP.md 9.4.4): varış odağında yalnız ters yön kartı; yalnız-harita kipinde hiçbiri (MapTab çizmez).
-        wrongWay = { LiveWrongWay(roads, visible, focusOn, cc.mapOnly, lang) },
+        wrongWay = {
+            LiveWrongWay(roads, visible, focusOn, cc.mapOnly, lang)
+            // S48-12: teslimden sonra durunca "scooter binaya girebildi mi?" (sürerken gizli).
+            BuildingAskHost(lang)
+        },
         // Sol göstergeler (A6.7); vardiya kapalıyken ya da yarıda kalmışken başlat/bitir kartı üstte.
         metrics = {
             LiveMapMetrics(
@@ -562,3 +583,6 @@ private fun vibrate(ctx: android.content.Context, h: NavHaptic) {
 internal object BuildConfigInfo {
     fun versionName(ctx: android.content.Context): String = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
 }
+
+/** S48-12: bina işaretleri bu yakınlıktan itibaren. */
+private const val BUILDING_MIN_ZOOM = 15.0

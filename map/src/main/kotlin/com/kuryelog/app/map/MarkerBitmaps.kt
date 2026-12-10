@@ -93,12 +93,38 @@ object MarkerBitmaps {
         for (dy in listOf(-3.6f, 0f, 3.6f)) c.drawCircle(SIZE / 2, SIZE / 2 + dy * scale, 1.5f * scale, dot)
     }
 
+    /** S48-12 bina karesinin kenarı (dp); restoran/kafe binasında ([venue]) 4 dp büyük: çerçeve POI diskinin dışında kalır. */
+    fun buildingSide(venue: Boolean): Float = if (venue) 30f else 26f
+
+    /** S48-12 bina erişimi: köşeli kare (yeşil / kırmızı / sarı), beyaz kenar ve ev simgesi; POI'ler yuvarlak disk olduğundan ayırt edilir. */
+    fun building(density: Float, kind: MarkerKind, venue: Boolean, dark: Boolean): Bitmap = draw(density) { c ->
+        val pal = MapPalette.of(dark)
+        val fill = when (kind) { MarkerKind.BUILDING_OK -> pal.green; MarkerKind.BUILDING_NO -> pal.red; else -> BUILDING_MIXED_COLOR }
+        val side = buildingSide(venue)
+        val l = SIZE / 2 - side / 2
+        val t = SIZE / 2 - side / 2
+        // Restoran binası 4 dp büyük: bina altta çizildiğinden çerçevesi POI diskinin dışında kalır, ikisi de görünür.
+        c.drawRoundRect(l, t, l + side, t + side, 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
+        c.drawRoundRect(l, t, l + side, t + side, 4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 1.5f })
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+        val cx = SIZE / 2
+        val roof = android.graphics.Path().apply { moveTo(cx - 7f, cx - 0.5f); lineTo(cx, cx - 7f); lineTo(cx + 7f, cx - 0.5f); close() }
+        c.drawPath(roof, white)
+        c.drawRect(cx - 5f, cx - 1f, cx + 5f, cx + 6f, white)
+        c.drawRect(cx - 1.5f, cx + 2f, cx + 1.5f, cx + 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
+    }
+
+    private const val BUILDING_MIXED_COLOR = 0xFFF2B400.toInt()
+
+    private fun isBuilding(kind: MarkerKind) = kind == MarkerKind.BUILDING_OK || kind == MarkerKind.BUILDING_NO || kind == MarkerKind.BUILDING_MIXED
+
     /** İki yüzeyin ortak bit eşlem anahtarı ve çizimi. */
     fun key(mk: MapMarker, dark: Boolean): String = when (mk.kind) {
         MarkerKind.REACHED -> "reached-$dark"
         MarkerKind.STOP_FIRST -> "stop1-${mk.label}-$dark"
         MarkerKind.STOP -> "stop-${mk.label}-$dark"
         MarkerKind.LIGHT_WAIT -> "light_wait-${mk.label}-$dark"
+        MarkerKind.BUILDING_OK, MarkerKind.BUILDING_NO, MarkerKind.BUILDING_MIXED -> "${mk.kind.name.lowercase()}-${mk.label == "v"}-$dark"
         else -> "${mk.kind.name.lowercase()}-$dark"
     }
 
@@ -107,7 +133,7 @@ object MarkerBitmaps {
         MarkerKind.STOP_FIRST -> stop(density, mk.label, true, dark)
         MarkerKind.STOP -> stop(density, mk.label, false, dark)
         MarkerKind.LIGHT_WAIT -> lightWait(density, LightWaitPulse.scale(mk.label.toIntOrNull() ?: 1), dark)
-        else -> poi(density, mk.kind, dark)
+        else -> if (isBuilding(mk.kind)) building(density, mk.kind, mk.label == "v", dark) else poi(density, mk.kind, dark)
     }
 
     private fun draw(density: Float, block: (Canvas) -> Unit): Bitmap {
