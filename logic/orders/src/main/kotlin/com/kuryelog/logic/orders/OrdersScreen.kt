@@ -422,6 +422,8 @@ class OrdersScreen(private val src: OrdersSource, lang: Lang) {
         b += Block.Line("${trip.expectedOrders} ${tl("sipariş", "sifariş")}", Style.MUTED)
         // E2: restaurant wait (D9 arrival → Collect) at the top of the card, or "—" and why.
         b += Block.Line(OrderHistory.restaurantWaitLine(trip, ::tl), Style.ACCENT_BOLD)
+        // S47 C3b: this restaurant's usual wait (last 90 days, >= 3 samples), under it.
+        src.restaurantHistoryLine(trip, ::tl)?.let { b += Block.Line(it, Style.MUTED) }
         // E3: boost at offer time and the temperature when it was accepted, at the top too.
         b += Block.Line(OrderHistory.boostTempLine(trip, ::tl), Style.ACCENT_BOLD)
         val g = trip.earnings

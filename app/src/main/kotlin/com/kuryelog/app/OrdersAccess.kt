@@ -7,6 +7,7 @@ import com.kuryelog.app.core.Store
 import com.kuryelog.app.economics.Economics
 import com.kuryelog.logic.economics.DaySummaries
 import com.kuryelog.logic.economics.OfferScoreBook
+import com.kuryelog.logic.economics.insights.RestaurantWaitBook
 import com.kuryelog.app.orders.Orders
 import com.kuryelog.logic.orders.DayNetSummary
 import com.kuryelog.logic.orders.LogOrdersSource
@@ -19,8 +20,8 @@ import com.kuryelog.logic.orders.TripRecord
  * ([Orders.flow], A3.7) ve onun `courier.db` bağlantısı. Canlı kayıt saklıyı ezer; düzeltme düğmeleri akışa gider.
  */
 object OrdersAccess {
-    fun source(ctx: Context): OrdersSource = withTools(withDaySummaries(withOfferScores(
-        LogOrdersSource(Store.log(ctx), Orders.records(ctx), Store.values(ctx), Shift.AndroidClock, Orders.flow(ctx)), Economics.scores(ctx)), Economics.daySummaries(ctx)),
+    fun source(ctx: Context): OrdersSource = withTools(withDaySummaries(withRestaurantWaits(withOfferScores(
+        LogOrdersSource(Store.log(ctx), Orders.records(ctx), Store.values(ctx), Shift.AndroidClock, Orders.flow(ctx)), Economics.scores(ctx)), Economics.restaurantWaits(ctx)), Economics.daySummaries(ctx)),
         { Store.targets(ctx) }, { CaptureState.seen[it] ?: 0L })
 
     /** E4 (A4.1): Siparişler → "Teklif puanı" sayfası ve puan sorusu. */
@@ -29,6 +30,11 @@ object OrdersAccess {
     /** Sipariş kartının "Teklif puanı" satırı `:economics`'ten (`:orders` onu tanımaz). */
     fun withOfferScores(src: OrdersSource, book: OfferScoreBook): OrdersSource = object : OrdersSource by src {
         override fun offerScoreLine(trip: TripRecord, tl: (String, String) -> String): String? = book.cardLine(trip, tl)
+    }
+
+    /** S47 C3b: sipariş kartının restoran bekleme satırı `:economics`'ten (`:orders` onu tanımaz). */
+    fun withRestaurantWaits(src: OrdersSource, book: RestaurantWaitBook): OrdersSource = object : OrdersSource by src {
+        override fun restaurantHistoryLine(trip: TripRecord, tl: (String, String) -> String): String? = book.cardLine(trip.pickups.firstOrNull()?.restaurant, tl)
     }
 
     /** N4/N8 (A4.2): gün sonu raporu kartı ve enerji maliyeti `:economics`'ten (`:orders` onu tanımaz). */

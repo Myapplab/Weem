@@ -59,6 +59,8 @@ interface OrdersSource {
     fun showCustomerCard(id: String): Boolean = false
     /** E4 (A4.1): sipariş kartının "Teklif puanı" satırı (`:economics` verir, `:app` bağlar); bağlı değilse ya da teklif yoksa null. */
     fun offerScoreLine(trip: TripRecord, tl: (String, String) -> String): String? = null
+    /** S47 C3b: sipariş kartının "Bu restoranda bekleme ort. N dk (M sipariş)" satırı (`:economics` verir, `:app` bağlar); örnek yetersizse ya da bağlı değilse null. */
+    fun restaurantHistoryLine(trip: TripRecord, tl: (String, String) -> String): String? = null
     /** N4/N8 (A4.2): günün gün sonu raporu kartı ve net'ten düşülen enerji maliyeti (`:economics` verir, `:app` bağlar); bağlı değilse null. [today] true = gün sürüyor ("şimdiye dek"). */
     fun daySummary(day: OrderHistory.Day, today: Boolean, tl: (String, String) -> String): DayNetSummary? = null
 }
