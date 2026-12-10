@@ -244,6 +244,7 @@ Dışa aktarma ZIP'i `NinebotLogger-<ms>.zip`: `manifest.json` (`schema` 1, `app
 | `files/telemetry-v2.jsonl` (≤3000 satır) | yerel telemetri | hayır (Y13 ile gelir; `MAP.md` 12.11) |
 | `app_flutter/TeklifVeriSeti/<gün>/…` | veri seti (Y19) | hayır (S1: dışa aktarma yolu yok); WEEM'de yeni veri seti `files/TeklifVeriSeti/` (7.5) |
 | `files/surface-v2/` (`observations.jsonl`, `metadata.json`, `decisions.jsonl`, `history.json`, `<k>.unreadable.jsonl`, `WEEM-surface-diagnostics.json`), `files/road-calibration-v1/<id>.json` (+ `WEEM-yol-kalibrasyonu.json`) | Y13/Y14 | evet (A10.4b, `MAP.md` 18; ham tanı kaydı `files/surface-raw-v2/<gün>-<boot>-<dakika>.jsonl`, son 10 dk, varsayılan kapalı, tercih `surface.raw.debug`; A10.4c) |
+| `files/road-quality-v1/<profilId>.jsonl` (+ `<profilId>.unreadable.jsonl`) | S48-6 yol kalitesi: 5 m hücre geçişleri, kesinleşmiş kısımlar (yalnız eklemeli) | yeni (WEEM; `MAP.md` 18.5); dışa aktarım yok, müşteri verisi yok |
 
 ### 7.4 WEEM 2 telefon kuyruğu `files/link/` — WEEM: **yeni** (A8.2, `LINK.md` 3.7–3.8, 3.12)
 

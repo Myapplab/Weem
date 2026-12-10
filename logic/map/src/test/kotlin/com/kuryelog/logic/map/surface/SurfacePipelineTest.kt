@@ -127,6 +127,19 @@ class SurfacePipelineTest {
         assertTrue(w.all { it.id.startsWith("boot-1:") && it.leg == "yolgo-1:free" })
     }
 
+    @Test fun suspendKeepsOffsetResetDropsItAndFirstWindowAfterSuspendIsValid() {
+        val r = Rig(); r.feed.configure(config())
+        r.run(3.0, 0.0)
+        assertTrue(r.feed.offsetReady)
+        r.feed.suspend()
+        assertTrue("askı ofseti korur", r.feed.offsetReady)
+        r.rows.clear(); r.run(4.0, 5.0) { .5 * Math.sin(2 * Math.PI * 8 * it) }
+        assertTrue(r.rows.none { it is SurfaceRow.Boundary })
+        assertTrue(r.rows.filterIsInstance<SurfaceRow.Window>().any { it.valid })
+        r.feed.reset()
+        assertFalse(r.feed.offsetReady)
+    }
+
     @Test fun mountCandidateNeedsAStillPhoneWithReliableOrientationAndGps() {
         val r = Rig(); r.feed.configure(config())
         assertNull(r.feed.mountCandidate()) // konum ve yönelim yok
@@ -236,5 +249,61 @@ class SurfacePipelineTest {
         assertTrue(states.contains("riding"))
         // Aynı kanıt kümesini yeniden yazmak karar kimliklerini çoğaltmaz.
         assertEquals(s.decisions.size, s.decisions.map { it.getString("id") }.distinct().size)
+    }
+
+    // ---- S48-6: 5 m hücre aralıkları ----
+
+    private fun book(name: String) = QualityBook(java.io.File(tmp.root, "q/$name.jsonl"))
+    private fun qprocessor(store: SurfaceStore, q: QualityBook) = SurfaceProcessor(store, { g }, { null }, { 1_790_000_000_000L }, q)
+    private val lane100: String get() {
+        val e = TestGraphs.edgeOf(g, 100); val n = g.edgeFrom[e]
+        return QualityGrid.laneKey(100, SurfaceKey.anchor(g.nodeLat[n], g.nodeLon[n]), 0)
+    }
+
+    @Test fun windowCrossingFiftyMeterBoundaryIsDroppedOnOldPathButBecomesSpan() {
+        val s = store("q1"); val q = book("q1"); val p = qprocessor(s, q); ride(p)
+        p.process(listOf(window(4000, from = 35.0, to = 70.0)))
+        assertEquals("eski yol 50 m sınırını aşanı atar", 0, p.view.pending)
+        ride(p, 6000, 14_000)
+        q.closeAll()
+        assertTrue(s.summaries.isEmpty())
+        assertTrue(q.stats.pendingM >= 30)
+    }
+
+    @Test fun walkOnsetAlsoDropsBufferedSpans() {
+        val s = store("q2"); val q = book("q2"); val p = qprocessor(s, q); ride(p)
+        p.process(listOf(window(4000)))
+        ride(p, 6000, 14_000)
+        p.process(listOf(window(14_500, from = 101.0, to = 139.0)))
+        for (at in 15_000L..18_000L step 1000) p.process(listOf(evidence(at, speed = 1.2, displacement = 1.2).copy(steps = 6)))
+        assertEquals(MeasurementState.WALKING, p.gate.decision.state)
+        ride(p, 19_000, 30_000)
+        q.closeAll()
+        assertTrue("yalnız ilk pencere (61–99 m): ${q.stats.pendingM}", q.stats.pendingM in 30.0..40.0)
+        assertTrue(q.needs(lane100, g.edgeLen[TestGraphs.edgeOf(g, 100)].toDouble(), 105.0, 135.0))
+    }
+
+    @Test fun deletedDayDropsBufferedSpans() {
+        val s = store("q3"); val q = book("q3"); val p = qprocessor(s, q); ride(p)
+        p.process(listOf(window(4000)))
+        p.dropDay("yolgo-1")
+        ride(p, 6000, 14_000)
+        q.closeAll()
+        assertEquals(0.0, q.stats.pendingM, 1e-9)
+    }
+
+    @Test fun finalizedCellValueDoesNotChange() {
+        val q = book("q4")
+        val len = g.edgeLen[TestGraphs.edgeOf(g, 100)].toDouble()
+        for (leg in listOf("a", "b", "c")) {
+            q.add(listOf(QualitySpan(lane100, 100, 0, "", len, 60.0, 100.0, .2, 5.0, 0.0, 1000, 2500, 0, leg, "yolgo-0"))); q.closeAll()
+        }
+        val before = q.sectionsOf(lane100).map { it.from to it.value }
+        assertTrue(before.isNotEmpty())
+        val s = store("q4"); val p = qprocessor(s, q); ride(p)
+        p.process(listOf(window(4000)))
+        ride(p, 6000, 14_000)
+        q.closeAll()
+        assertEquals(before, q.sectionsOf(lane100).map { it.from to it.value })
     }
 }

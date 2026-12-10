@@ -26,9 +26,13 @@ class SurfaceProcessor(
     /** Canlı scooter tekerlek hızı (km/s); bağlı değilse null. */
     private val scooterKmh: () -> Double? = { null },
     private val nowMs: () -> Long = System::currentTimeMillis,
+    /** S48-6 yol kalitesi (5 m hücre); null ise yalnız eski 50 m yolu. Profil değişince çalışma zamanı yenisini koyar. */
+    @Volatile var quality: QualityBook? = null,
 ) {
     val gate = MotionGate()
     private val buffer = BufferedSurface<SurfaceObservation>()
+    /** Aynı 8 sn tampon, 5 m aralıklar için: [buffer]'ın her çağrısını yansıtır. */
+    private val spans = BufferedSurface<QualitySpan>()
     private val passes = SurfacePassTracker()
     private val pendingIds = HashSet<String>()
     private var boot: String? = null
@@ -41,10 +45,11 @@ class SurfaceProcessor(
     @Synchronized fun pause(paused: Boolean) { gate.pause(paused) }
 
     /** Gün bitti/silindi: tamponda bekleyen o güne ait pencereler atılır. */
-    @Synchronized fun dropDay(day: String) { buffer.removeWhere { it.day == day }.forEach { pendingIds.remove(it.id) } }
+    @Synchronized fun dropDay(day: String) { buffer.removeWhere { it.day == day }.forEach { pendingIds.remove(it.id) }; spans.removeWhere { it.day == day } }
 
     @Synchronized fun process(rows: List<SurfaceRow>) {
         val committed = ArrayList<SurfaceObservation>()
+        val committedSpans = ArrayList<QualitySpan>()
         val decisions = ArrayList<JSONObject>()
         // Tekerlek hızı yalnız canlı satırlarda (birikmiş eski satırlara bugünkü hız uymaz).
         val wheels = scooterKmh()
@@ -55,7 +60,9 @@ class SurfaceProcessor(
                     val capturedLeg = capture(row.leg, row.boot)
                     // Unconfirmed trailing windows are conservatively discarded on a manual arrival/day boundary, never forced into a surface measurement.
                     if (capturedLeg != null) store.retract(row.day, capturedLeg, row.at, if (row.closed) null else row.at)
-                    pendingIds.clear(); buffer.clear(); ridingSince = 0
+                    if (capturedLeg != null) quality?.retract(capturedLeg, row.at, if (row.closed) null else row.at)
+                    pendingIds.clear(); buffer.clear(); spans.clear(); ridingSince = 0
+                    quality?.let { q -> q.add(committedSpans); committedSpans.clear(); q.closeAll() }
                 }
                 is SurfaceRow.Evidence -> {
                     if (row.day in store.deleted) continue
@@ -81,21 +88,27 @@ class SurfaceProcessor(
                     if (!decision.accepts) {
                         val onset = decision.excludeSince ?: decision.at
                         for (removed in buffer.excludeSince(onset)) pendingIds.remove(removed.id)
+                        spans.excludeSince(onset)
                         if (capturedLeg != null && decision.excludeSince != null &&
                             (previous.accepts || previous.state != decision.state || previous.reason != decision.reason || previousLeg != capturedLeg)) {
                             store.retract(row.day, capturedLeg, onset, decision.at)
+                            quality?.retract(capturedLeg, onset, decision.at)
                         }
                     }
                     val ready = buffer.commitBefore(row.at)
                     committed += ready
                     ready.forEach { pendingIds.remove(it.id) }
+                    committedSpans += spans.commitBefore(row.at)
+                    quality?.let { q -> q.add(committedSpans); committedSpans.clear(); q.tick(row.at) }
                 }
                 is SurfaceRow.Window -> {
                     if (row.day in store.deleted || row.id in pendingIds) continue
                     val capturedLeg = capture(row.leg, row.boot)
                     val valid = row.valid && gate.decision.accepts && gate.leg == capturedLeg && row.start >= ridingSince
-                    val observation = if (valid) observation(row, capturedLeg!!) else null
+                    val match = if (valid) match(row) else null
+                    val observation = if (match != null) observation(row, capturedLeg!!, match) else null
                     if (observation != null && buffer.add(row.id, observation.startMs, observation.endMs, observation)) pendingIds += row.id
+                    if (match != null && quality != null) span(row, capturedLeg!!, match)?.let { spans.add(row.id, it.startMs, it.endMs, it) }
                 }
             }
         }
@@ -103,6 +116,7 @@ class SurfaceProcessor(
         store.add(committed)
         store.recordDecisions(decisions)
         accepted += committed.size
+        quality?.add(committedSpans)
         view = SurfaceView(gate.decision, buffer.length, accepted)
     }
 
@@ -110,7 +124,10 @@ class SurfaceProcessor(
 
     private fun camel(lower: String) = when (lower) { "manual_paused" -> "manualPaused"; else -> lower }
 
-    private fun observation(row: SurfaceRow.Window, leg: String): SurfaceObservation? {
+    /** Pencerenin oturduğu kenar: iki ucu aynı kenarda, güvenilir eşleşme; [fromM] ≤ [toM] kenarın çizim yönünde metre. */
+    private class Match(val g: RoadGraph, val start: EdgeHit, val end: EdgeHit, val direction: Int, val fromM: Double, val toM: Double)
+
+    private fun match(row: SurfaceRow.Window): Match? {
         val g = graph() ?: return null
         val accuracy = row.accuracy; val speed = row.speed; val meters = row.meters
         if (accuracy > 20 || accuracy < 0 || speed < .7 || meters <= 0 || meters > 40 || row.fromLat == null || row.fromLon == null) return null
@@ -127,8 +144,27 @@ class SurfaceProcessor(
         if (end == null || start == null || end.edge != start.edge) return null
         val flags = g.flagsOf(end.edge)
         if ((flags and (WayFlag.RESTRICTED or WayFlag.SIDEWALK)) != 0 || g.classOf(end.edge).isFootClass) return null
-        val profile = row.profile
         val direction = if (Geo.angleDiff(row.bearing, end.segBearing) <= 90) 0 else 1
+        val len = g.edgeLen[end.edge].toDouble()
+        val a = start.fraction * len; val b = end.fraction * len
+        return Match(g, start, end, direction, min(a, b), max(a, b))
+    }
+
+    /** S48-6: 50 m kesim sınırını aşan pencere de aralık olur (eski yol onu atar). */
+    private fun span(row: SurfaceRow.Window, leg: String, m: Match): QualitySpan? {
+        val g = m.g; val e = m.end.edge
+        if (!QualityGrid.measurable(g, e)) return null
+        val from = g.edgeFrom[e]
+        val lane = QualityGrid.laneKey(g.osmIdOf(e), SurfaceKey.anchor(g.nodeLat[from], g.nodeLon[from]), m.direction)
+        return QualitySpan(lane, g.osmIdOf(e), m.direction, g.nameOf(e), g.edgeLen[e].toDouble(), m.fromM, m.toM, row.rms, row.speed,
+            row.impacts.maxOfOrNull { it.peak } ?: 0.0, row.start, row.end, row.utc, leg, row.day)
+    }
+
+    private fun observation(row: SurfaceRow.Window, leg: String, m: Match): SurfaceObservation? {
+        val g = m.g; val start = m.start; val end = m.end
+        val accuracy = row.accuracy; val speed = row.speed; val meters = row.meters
+        val profile = row.profile
+        val direction = m.direction
         // Segments are anchored to the physical edge start coordinates, not mutable graph indices. Windows crossing a segment are excluded, never duplicated.
         val edgeLen = g.edgeLen[end.edge].toDouble()
         val index = Math.floor(end.fraction * edgeLen / profile.segmentM).toInt()

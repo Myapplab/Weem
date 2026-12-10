@@ -5,9 +5,10 @@ import android.os.SystemClock
 import com.kuryelog.app.core.ShiftHub
 import com.kuryelog.logic.map.day.DayState
 import com.kuryelog.logic.map.nav.NavController
-import com.kuryelog.logic.map.calibration.RoadCalibrationRecord
 import com.kuryelog.logic.map.nav.SurfaceInputs
-import com.kuryelog.logic.map.roads.StreetScores
+import com.kuryelog.logic.map.graph.RoadGraph
+import com.kuryelog.logic.map.surface.QualityBook
+import com.kuryelog.logic.map.surface.QualityGate
 import com.kuryelog.logic.map.surface.RawDiagnostics
 import com.kuryelog.logic.map.surface.SurfaceFeed
 import com.kuryelog.logic.map.surface.SurfaceFeedConfig
@@ -25,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -46,8 +49,18 @@ class SurfaceRuntime internal constructor(
     private val prefs = MapPrefsStore(app)
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "weem-surface-io").apply { isDaemon = true } }
 
+    private fun graph(): RoadGraph? = MapData.controller(app).state.value.graph
+
+    /** S48-6 yol kalitesi (`files/road-quality-v1/<profil>.jsonl`): yeni profil = yeni dosya = yeni ölçek. */
+    @Volatile var book: QualityBook = bookFor(store.profile.id)
+        private set
+    @Volatile private var gate = QualityGate(book)
+    @Volatile private var measuring = false
+
+    private fun bookFor(profileId: String) = QualityBook(File(app.filesDir, "road-quality-v1/$profileId.jsonl")).also { b -> b.onChanged { refreshSummaries() } }
+
     private val processor = SurfaceProcessor(
-        store, { MapData.controller(app).state.value.graph }, { BatteryRuntime.get(app).live.value?.scooter?.speedKmh },
+        store, ::graph, { BatteryRuntime.get(app).live.value?.scooter?.speedKmh }, quality = book,
     )
     private val feed: SurfaceFeed = SurfaceFeed(
         boot = UUID.randomUUID().toString(), emit = ::onRow, elapsedRealtimeNs = SystemClock::elapsedRealtimeNanos, utcNow = System::currentTimeMillis,
@@ -64,12 +77,8 @@ class SurfaceRuntime internal constructor(
     /** Hareket kapısının kararı, tamponda bekleyen ve kaydedilen pencere sayısı. */
     val view: StateFlow<SurfaceView> get() = viewFlow
 
-    /** Kesim özetleri (50 m parçalar; her değişimde). */
+    /** S48-6 kısım özetleri (5 m hücrelerden kesinleşmiş kısımlar; kitap ya da graf değişince). */
     val summaries: StateFlow<List<SurfaceSummary>> get() = summariesFlow
-
-    /** Etiket: "smooth" (bilinen düzgün yüzey) / "rough" (bilinen bozuk yüzey) / null — kontrollü kalibrasyon; normal sürüşler referansı değiştirmez. */
-    @Volatile var calibrationLabel: String? = null
-        private set
 
     @Volatile private var day: String? = null
     @Volatile private var lastConfig: SurfaceFeedConfig? = null
@@ -108,8 +117,8 @@ class SurfaceRuntime internal constructor(
     fun stepsAvailable(): Boolean = sensors.stepsAvailable()
 
     init {
-        summariesFlow.value = store.summaries
-        store.onChanged { summariesFlow.value = it }
+        refreshSummaries()
+        scope.launch { MapData.controller(app).state.map { it.graph }.distinctUntilChanged().collect { refreshSummaries() } }
         DayDeletionRuntime.get(app).deleteSurface = ::deleteDate
         applyRaw()
         nav.surfaceInputs = ::routeInputs
@@ -121,16 +130,24 @@ class SurfaceRuntime internal constructor(
         }
     }
 
-    /** Kayıtlı kalibrasyon sürüşleri (bozuk kayıt atlanır). */
-    fun calibrationRecords(): List<RoadCalibrationRecord> =
-        runCatching { RoadCalibrationService.store(app).sessions() }.getOrDefault(emptyList()).mapNotNull { runCatching { RoadCalibrationRecord.fromJson(it) }.getOrNull() }
-
-    /** Rota hesabının yüzey girdisi: kesim özetleri ve sokak puanından 0–1 kalite (E11); ölçüm yoksa boş. */
+    /**
+     * Rota hesabının yüzey girdisi (S48-6): kesinleşmiş kısımlar; sokak haritası boş, `CostModel` kısmın kendi puanını kullanır.
+     * Geçersiz ölçekte kısımların güveni 0: rota etkilenmez.
+     */
     fun routeInputs(): SurfaceInputs {
-        val pieces = store.summaries
-        if (pieces.isEmpty()) return SurfaceInputs.NONE
-        val n = names()
-        return SurfaceInputs(pieces, StreetScores.routeQuality(pieces, calibrationRecords()) { n[it] })
+        val pieces = summariesFlow.value
+        return if (pieces.isEmpty()) SurfaceInputs.NONE else SurfaceInputs(pieces)
+    }
+
+    /** Sokak adları: kitaptaki şerit adları (graf yüklenmeden de) üstüne yol bilgisinin adları. */
+    fun streetNames(): Map<Long, String> = HashMap(book.names()).also { it.putAll(names().filterValues { v -> v.isNotEmpty() }) }
+
+    /** Kısım özetlerini arka planda yeniden kurar (kitap önbellekli; graf yoksa boş). */
+    private fun refreshSummaries() {
+        io.execute {
+            val g = graph()
+            summariesFlow.value = if (g == null) emptyList() else runCatching { book.summaries(g, store.profile) }.getOrDefault(emptyList())
+        }
     }
 
     private fun onRow(row: SurfaceRow) {
@@ -148,7 +165,7 @@ class SurfaceRuntime internal constructor(
         val d = currentDay()
         val dayId = d?.startedAtMs?.let { "yolgo-$it" }
         if (dayId != day) {
-            day = dayId; calibrationLabel = null
+            day = dayId
             processor.pause(dayId != null && prefs.getString(PAUSED_DAY) == dayId)
         }
         val navState = nav.state.value
@@ -160,12 +177,51 @@ class SurfaceRuntime internal constructor(
             profile = SurfaceProfile(id = "$vehicle-${System.currentTimeMillis()}", name = "$vehicle · yeni montaj", vehicleId = vehicle)
             runCatching { store.saveProfile(profile) }
         }
-        val config = SurfaceFeedConfig(day = dayId, leg = leg, eligible = leg != null, paused = processor.gate.manualPaused, calibrationLabel = calibrationLabel, profile = profile)
+        if (!book.matches(profile.id)) switchBook(profile.id)
+        val config = SurfaceFeedConfig(day = dayId, leg = leg, eligible = leg != null, paused = processor.gate.manualPaused, calibrationLabel = null, profile = profile)
         if (config != lastConfig) {
             lastConfig = config
             feed.configure(config)
         }
-        sensors.setActive(dayId != null && ShiftHub.state.value.active && leg != null && !config.paused)
+        val on = dayId != null && ShiftHub.state.value.active && leg != null && !config.paused
+        val want = on && gateWanted()
+        sensors.setActive(want, keepOffset = on)
+        val b = book
+        if (measuring && !want) io.execute { b.flush() }
+        measuring = want
+        val now = SystemClock.elapsedRealtime()
+        io.execute { runCatching { b.tick(now) } }
+    }
+
+    /** S48-6 ölçüm kapısı: önündeki yol kesinleşmişse false (sensörler ve 500 ms GPS kapanır). */
+    private fun gateWanted(): Boolean {
+        val g = graph()
+        val m = nav.match
+        val fix = nav.fix
+        val fraction = if (g != null && m != null && fix != null && m.edge in 0 until g.edgeCount)
+            g.nearestEdges(fix.lat, fix.lon, 30.0, accept = { it == m.edge }, limit = 1).firstOrNull()?.fraction else null
+        val route = nav.state.value.plan?.legs?.flatMap { l -> l.segs.filter { !it.walk }.map { it.edge } }
+            ?.fold(ArrayList<Int>()) { acc, e -> if (acc.lastOrNull() != e) acc += e; acc }
+        val input = QualityGate.Input(
+            nowMs = SystemClock.elapsedRealtime(), offsetReady = feed.offsetReady, fixAgeMs = fix?.let { System.currentTimeMillis() - it.atMs },
+            speed = fix?.speedMps ?: 0.0, edge = m?.edge, forward = m?.forward ?: true, fraction = fraction, routeEdges = route,
+        )
+        val wanted = runCatching { gate.wanted(g, input) }.getOrDefault(true)
+        val lane = gate.currentLane
+        if (wanted && lane != null) {
+            val len = gate.currentLaneLen; val name = gate.currentName; val b = book
+            io.execute { runCatching { if (b.needs(lane, len, 0.0, len)) b.attempt(lane, name, len, System.currentTimeMillis()) } }
+        }
+        return wanted
+    }
+
+    /** Profil değişti: açık geçişler eski dosyaya kapatılır, yeni dosya yeni ölçek. */
+    private fun switchBook(profileId: String) {
+        val old = book
+        val next = bookFor(profileId)
+        book = next; gate = QualityGate(next)
+        io.execute { runCatching { old.closeAll() }; processor.quality = next }
+        refreshSummaries()
     }
 
     /** Ölçümü duraklat/sürdür (günün kimliğine bağlı; yeni gün duraklamayı taşımaz). */
@@ -176,10 +232,10 @@ class SurfaceRuntime internal constructor(
         evaluate()
     }
 
-    /** Kontrollü kalibrasyon etiketi: "smooth", "rough" ya da null (kapalı). */
-    fun setCalibrationLabel(label: String?) {
-        calibrationLabel = label?.takeIf { it == "smooth" || it == "rough" }
-        evaluate()
+    /** "Bu sokağı yeniden ölç" (S48-6): `name:<ad>` / `way:<id>` sokağının kısımları silinir; arka planda. */
+    fun resetStreet(streetKey: String) {
+        val b = book
+        io.execute { runCatching { b.resetStreet(streetKey) } }
     }
 
     /** Montaj yönü: telefon sabit gidonda ve scooter dururken son güvenilir yönelim (dünya "yukarı" vektörü); koşul sağlanmıyorsa null. */

@@ -17,7 +17,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * Y13 ölçülmüş yüzey ve rota (A10.4b): YolGo `router_test.dart` @ 870ab6e — "physical bad segment…", "passable rough-only path…",
@@ -156,5 +158,57 @@ class RouterSurfaceTest {
         assertEquals(110.0, both.badM, 2.0)
         // Güveni düşük ölçüm sayılmaz.
         assertEquals(0.0, StreetRatios.of(g, 100, emptyList(), listOf(badSurface(g, confidence = .2))).badM, 0.0)
+    }
+
+    // ---- S48-6: kesinleşmiş kısımlardan üretilen özetler ----
+
+    @get:Rule val tmp = TemporaryFolder()
+
+    /** [rms] değerleriyle yolların bütün kenarları (yön 0) üç geçişte kesinleşir. */
+    private fun book(g: RoadGraph, rms: Map<Long, Double>): com.kuryelog.logic.map.surface.QualityBook {
+        val b = com.kuryelog.logic.map.surface.QualityBook(java.io.File(tmp.root, "q-${rms.hashCode()}.jsonl"))
+        for ((way, v) in rms) for (e in (0 until g.edgeCount).filter { g.osmIdOf(it) == way }) {
+            val n = g.edgeFrom[e]; val len = g.edgeLen[e].toDouble()
+            val lane = com.kuryelog.logic.map.surface.QualityGrid.laneKey(way, SurfaceKey.anchor(g.nodeLat[n], g.nodeLon[n]), 0)
+            for (leg in listOf("a", "b", "c")) {
+                var m = 0.0; var t = 0L
+                val spans = ArrayList<com.kuryelog.logic.map.surface.QualitySpan>()
+                while (m < len) { val x = minOf(len, m + 10); t += 1800; spans += com.kuryelog.logic.map.surface.QualitySpan(lane, way, 0, "", len, m, x, v, 20 / 3.6, 0.0, t - 1500, t, 0, "$leg$e", "d"); m = x }
+                b.add(spans); b.closeAll()
+            }
+        }
+        return b
+    }
+
+    private val profile = com.kuryelog.logic.map.surface.SurfaceProfile()
+
+    @Test fun hardScaleBadSectionIsAvoided() {
+        val g = TestGraphs.directAndDetour()
+        val s = book(g, mapOf(100L to 1.5, 201L to .3, 202L to .3, 203L to .3)).summaries(g, profile)
+        val bad = s.filter { it.way == 100L }
+        assertTrue(bad.isNotEmpty() && bad.all { it.calibrated && it.confidence == 1.0 && it.score < 30 })
+        assertEquals(800.0, ride(request(g, s)), 5.0)
+    }
+
+    @Test fun softScaleIsNotCalibratedButKeepsCost() {
+        val g = TestGraphs.directAndDetour()
+        val s = book(g, mapOf(100L to .6, 201L to .3, 202L to .3, 203L to .3)).summaries(g, profile)
+        assertTrue(s.none { it.calibrated })
+        assertTrue(s.filter { it.way == 100L }.all { it.confidence == 1.0 && it.score == 0.0 })
+    }
+
+    @Test fun invalidScaleDoesNotChangeTheRoute() {
+        val g = TestGraphs.directAndDetour()
+        val s = book(g, mapOf(100L to 1.5, 201L to .3)).summaries(g, profile) // 600 m < 1000 m
+        assertTrue(s.isNotEmpty() && s.all { it.confidence == 0.0 })
+        assertEquals(400.0, ride(request(g, s)), 5.0)
+    }
+
+    @Test fun laneWithStaleAnchorIsSkippedAfterMapRefresh() {
+        val g = TestGraphs.directAndDetour()
+        val b = book(g, mapOf(100L to 1.5, 201L to .3, 202L to .3, 203L to .3))
+        val moved = TestGraphs.directAndDetour(directReversed = true) // way 100 ters çizildi: çapa değişti
+        assertTrue(b.summaries(moved, profile).none { it.way == 100L })
+        assertTrue(b.summaries(g, profile).any { it.way == 100L })
     }
 }
