@@ -19,8 +19,11 @@ class DayStep(val events: List<DayEvent>, val save: Boolean, val toasts: List<Da
 /** `:app`'e giden görünüm: gün durumu + ışık sayacı ([lightAt] ışık yeri). */
 class DayView(val state: DayState, val lightSinceMs: Long?, val lightAt: GeoPoint? = null,
               /** S48-13: günün toplam bahşişi (₼); bilinmiyorsa null (eski iletide yok). */
-              val tipsAzn: Double? = null) {
-    fun withTips(tips: Double?) = DayView(state, lightSinceMs, lightAt, tips)
+              val tipsAzn: Double? = null,
+              /** S48-15: Wolt nakit bakiyesi (₼, + borç / − alacak), okunduğu an (ms) ve "bakiye sonrası" (net − borç); okuma yoksa null. */
+              val cashBalanceAzn: Double? = null, val cashBalanceAtMs: Long? = null, val cashAfterAzn: Double? = null) {
+    fun withTips(tips: Double?) = DayView(state, lightSinceMs, lightAt, tips, cashBalanceAzn, cashBalanceAtMs, cashAfterAzn)
+    fun withCash(balance: Double?, atMs: Long?, after: Double?) = DayView(state, lightSinceMs, lightAt, tipsAzn, balance, atMs, after)
 }
 
 /**

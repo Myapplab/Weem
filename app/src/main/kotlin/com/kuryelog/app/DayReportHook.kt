@@ -36,6 +36,19 @@ class DayReportHook(ctx: Context) : ShiftMachine.Hooks {
         const val EVENT_FAILED = "day_report_failed"
         private const val CHANNEL = "day_report"
 
+        @Volatile private var cashCache: Pair<Long, Triple<Double, Long, Double>?>? = null
+
+        /** S48-15: harita gün kartı için bugünün Wolt nakit bakiyesi, okuma anı ve "bakiye sonrası" (net − borç); okuma yoksa null. 30 sn önbellekli. */
+        fun cashBalance(ctx: Context, nowMs: Long = System.currentTimeMillis()): Triple<Double, Long, Double>? {
+            cashCache?.takeIf { nowMs - it.first < 30_000L }?.let { return it.second }
+            val src = OrdersAccess.source(ctx)
+            val day = OrdersScreen(src, Store.lang(ctx)).days().firstOrNull { it.date == src.today() }
+            val r = day?.let { Economics.daySummaries(ctx).report(it, nowMs) }
+            val v = r?.cashBalanceAzn?.let { Triple(it, r.cashBalanceAtMs ?: nowMs, r.netAfterCash ?: (r.net - it)) }
+            cashCache = nowMs to v
+            return v
+        }
+
         /** Bugünün raporu bildirimi; bugün sipariş de enerji de yoksa (boş vardiya) bildirim çıkmaz. */
         fun post(ctx: Context) {
             val lang = Store.lang(ctx)

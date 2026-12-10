@@ -79,8 +79,16 @@ data class DayReport(
     val unpriced: Int,
     /** Komisyon hiçbir teslimde girilmemiş ve brüt var: net = brüt + bahşiş. */
     val commissionMissing: Boolean,
+    /** S48-15: günün son okunan Wolt nakit bakiyesi (₼; + = Wolt'a borç, − = alacak); okuma yoksa null. Net'e KARIŞMAZ. */
+    val cashBalanceAzn: Double? = null,
+    /** S48-15: bakiyenin okunduğu an (ms); [cashBalanceAzn] null ise null. */
+    val cashBalanceAtMs: Long? = null,
+    /** S48-15: bakiyenin yaşı (ms); "şimdi" verilmediyse (geçmiş gün) null: eski uyarısı yok. */
+    val cashAgeMs: Long? = null,
 ) {
     val net get() = netBeforeEnergy - energyCost
+    /** S48-15: "Wolt bakiyesi sonrası" = net − borç (alacakta net + alacak); bakiye yoksa null. */
+    val netAfterCash get() = cashBalanceAzn?.let { net - it }
     val goal get() = prices.dailyGoal
     /** Hedefe kalan (net üzerinden); hedef yoksa null, aşıldıysa 0. */
     val remaining get() = goal?.let { (it - net).coerceAtLeast(0.0) }
@@ -103,7 +111,9 @@ data class DayReport(
          * [day] bir günün siparişleri ([OrderHistory.Day]); [energyRows] aynı günün `economics-energy.jsonl` satırları.
          * Sipariş enerjisi ölçüt olarak [OrderHistory.energyOf] (D10: harici batarya çoğunlukla okunmadıysa o sipariş ölçülmemiş sayılır).
          */
-        fun build(day: OrderHistory.Day, energyRows: List<JSONObject>, prices: NetSettings.Prices): DayReport {
+        fun build(day: OrderHistory.Day, energyRows: List<JSONObject>, prices: NetSettings.Prices,
+                  cashRows: List<JSONObject> = emptyList(), nowMs: Long? = null): DayReport {
+            val cash = CashPending.lastSeen(cashRows)
             val delivered = day.delivered
             val priced = delivered.filter { it.earnings != null }
             val gross = priced.sumOf { it.earnings ?: 0.0 }
@@ -123,6 +133,7 @@ data class DayReport(
                 day.date, day.orders, gross, tips, commission, gross + tips - commission, wh, orderWh, idle, measured, delivered.size,
                 state, if (state == EnergyState.COSTED) wh * (perWh ?: 0.0) else 0.0, prices, day.unpriced,
                 commissionMissing = gross > 0.0 && priced.none { it.commissionPct > 0.0 },
+                cashBalanceAzn = cash?.first, cashBalanceAtMs = cash?.second, cashAgeMs = if (cash != null && nowMs != null) (nowMs - cash.second).coerceAtLeast(0L) else null,
             )
         }
     }

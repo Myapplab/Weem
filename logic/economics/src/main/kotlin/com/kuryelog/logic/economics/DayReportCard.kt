@@ -22,6 +22,7 @@ object DayReportCard {
             Block.Tiles(listOf(Tile(f2(r.gross) + "₼", tl("brüt", "ümumi")), Tile("+" + f2(r.tips) + "₼", tl("bahşiş", "çaypulu")))),
             Block.Tiles(listOf(Tile("−" + f2(r.commission) + "₼", tl("komisyon", "komissiya")), Tile("−" + f2(r.energyCost) + "₼", tl("enerji maliyeti", "enerji xərci")))),
         )
+        r.cashBalanceAzn?.let { bal -> balanceLines(bal, r.netAfterCash ?: (r.net - bal), r.cashAgeMs, tl).forEachIndexed { i, t -> b += Block.Line(t, if (i == 0) Style.BODY else Style.BOLD) } }
         b += Block.Line(energyNote(r, tl), Style.MUTED)
         if (r.commissionMissing) b += Block.Line(tl("Filo komisyonu girilmemiş: komisyon 0 sayıldı, net = brüt + bahşiş (Daha fazla → Siparişler ayarları).",
             "Filo komissiyası daxil edilməyib: komissiya 0 sayıldı, xalis = ümumi + çaypulu (Daha çox → Sifariş ayarları)."), Style.MUTED)
@@ -29,6 +30,23 @@ object DayReportCard {
             "Qiyməti oxunmayan ${r.unpriced} sifariş ümumi və xalis cəmə əlavə edilmədi."), Style.MUTED)
         goalLine(r, tl)?.let { b += Block.Divider; b += it }
         return Card(b, hero = false, outlined = true)
+    }
+
+    /** Eski bakiye eşiği: okuma bundan eskiyse satıra "(son okuma N sa önce)" eklenir. */
+    const val STALE_CASH_MS = 3 * 3_600_000L
+
+    /**
+     * S48-15: Wolt nakit bakiyesi ve "bakiye sonrası" satırları (gün kartı ve harita gün kartı aynı metni kullanır). [balance] + = Wolt'a borç,
+     * − = alacak; [after] = net − borç; [ageMs] null = yaş bilinmiyor/geçmiş gün (uyarı yok).
+     */
+    fun balanceLines(balance: Double, after: Double, ageMs: Long?, tl: (String, String) -> String): List<String> {
+        val kind = when {
+            balance > 0.004 -> tl("${f2(balance)}₼ borç", "${f2(balance)}₼ borc")
+            balance < -0.004 -> tl("${f2(-balance)}₼ alacak", "${f2(-balance)}₼ alacaq")
+            else -> "0.00₼"
+        }
+        val stale = ageMs?.takeIf { it > STALE_CASH_MS }?.let { val h = it / 3_600_000L; tl(" (son okuma $h sa önce)", " (son oxuma $h saat əvvəl)") } ?: ""
+        return listOf(tl("Wolt nakit bakiyesi: ", "Wolt nağd balansı: ") + kind + stale, tl("Wolt bakiyesi sonrası: ", "Wolt balansından sonra: ") + f2(after) + "₼")
     }
 
     /** Enerji satırı: neden bu maliyet (ölçülmediyse ya da fiyat yoksa açıkça yazar). */

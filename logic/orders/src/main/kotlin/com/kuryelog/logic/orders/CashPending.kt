@@ -87,6 +87,20 @@ object CashPending {
         return Reconcile(start, end, r2(collected), r2(offloaded), expected, diff, Math.abs(diff) <= 0.01)
     }
 
+    /**
+     * S48-15: the last cash pending value of a day file (value to the moment it was seen): [KIND_PENDING] rows and the value a shift
+     * start/end row carries (its own [pendingObservedAtMs][shiftRow] time); order snapshots are copies and ignored. Null when none.
+     */
+    fun lastSeen(rows: List<JSONObject>): Pair<Double, Long>? = rows.filter(::ok).mapNotNull { j ->
+        val v = num(j, "pending_azn") ?: return@mapNotNull null
+        val at = when (j.optString("kind")) {
+            KIND_PENDING -> j.optLong("observedAtMs")
+            SHIFT_START, SHIFT_END -> if (j.has("pendingObservedAtMs")) j.optLong("pendingObservedAtMs") else j.optLong("observedAtMs")
+            else -> return@mapNotNull null
+        }
+        v to at
+    }.maxByOrNull { it.second }
+
     private fun money(x: Double) = String.format(java.util.Locale.US, "%.2f", x)
     /** "Pending: 8.21 → 12.40₼ · beklenen 12.40₼", with " · fark 1.20₼" when they differ. */
     fun line(r: Reconcile, tl: (String, String) -> String): String =

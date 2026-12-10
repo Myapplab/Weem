@@ -138,4 +138,44 @@ class DayReportTest {
         assertTrue(body.contains("kWh fiyatı girilmedi") || body.contains("Enerji ölçülmedi"))
         assertTrue(body.contains("hedefe kalan 12.00₼"))
     }
+
+    // S48-15: Wolt nakit bakiyesi (+ borç, − alacak) net'e karışmaz; altına "bakiye sonrası" satırı.
+    private fun pend(v: Double, at: Long) = JSONObject().put("schemaVersion", 1).put("kind", "pending").put("pending_azn", v).put("observedAtMs", at)
+    private val netDay = day(trip("a", 40.0, 10.0, tip = 2.0))   // net 38.00
+    private fun lines(r: DayReport, l: (String, String) -> String = ::tl) = DayReportCard.card(r, today = true, l).blocks.filterIsInstance<Block.Line>().map { it.text }
+
+    @Test fun cashDebtShowsBalanceAndNetAfterWithoutChangingNet() {
+        val r = DayReport.build(netDay, emptyList(), priced, listOf(pend(20.0, 1_000), pend(8.0, 5_000)), nowMs = 6_000)
+        assertEquals(8.0, r.cashBalanceAzn!!, 1e-9); assertEquals(38.0, r.net, 1e-9); assertEquals(30.0, r.netAfterCash!!, 1e-9)
+        val l = lines(r)
+        assertTrue(l.contains("Wolt nakit bakiyesi: 8.00₼ borç")); assertTrue(l.contains("Wolt bakiyesi sonrası: 30.00₼"))
+        assertTrue(l.none { it.contains("son okuma") })
+    }
+
+    @Test fun cashCreditAddsToNet() {
+        val r = DayReport.build(netDay, emptyList(), priced, listOf(pend(-10.0, 1_000)), nowMs = 2_000)
+        assertEquals(48.0, r.netAfterCash!!, 1e-9)
+        val l = lines(r)
+        assertTrue(l.contains("Wolt nakit bakiyesi: 10.00₼ alacak")); assertTrue(l.contains("Wolt bakiyesi sonrası: 48.00₼"))
+        val az = lines(r, ::azl)
+        assertTrue(az.contains("Wolt nağd balansı: 10.00₼ alacaq")); assertTrue(az.contains("Wolt balansından sonra: 48.00₼"))
+    }
+
+    @Test fun noCashReadingMeansNoLines() {
+        val r = DayReport.build(netDay, emptyList(), priced)
+        assertNull(r.cashBalanceAzn); assertNull(r.netAfterCash)
+        assertTrue(lines(r).none { it.contains("Wolt") })
+        // yalnız sipariş anlık görüntüsü bakiye sayılmaz
+        val snap = JSONObject().put("schemaVersion", 1).put("kind", "order_snapshot").put("pending_azn", 5.0).put("observedAtMs", 10L)
+        assertNull(DayReport.build(netDay, emptyList(), priced, listOf(snap)).cashBalanceAzn)
+    }
+
+    @Test fun staleCashReadingIsFlagged() {
+        val h = 3_600_000L
+        val r = DayReport.build(netDay, emptyList(), priced, listOf(pend(8.0, 1_000)), nowMs = 1_000 + 3 * h + 60_000)
+        assertTrue(lines(r).any { it == "Wolt nakit bakiyesi: 8.00₼ borç (son okuma 3 sa önce)" })
+        assertTrue(lines(r, ::azl).any { it.endsWith("(son oxuma 3 saat əvvəl)") })
+        val fresh = DayReport.build(netDay, emptyList(), priced, listOf(pend(8.0, 1_000)), nowMs = 1_000 + 3 * h)
+        assertTrue(lines(fresh).none { it.contains("son okuma") })
+    }
 }
