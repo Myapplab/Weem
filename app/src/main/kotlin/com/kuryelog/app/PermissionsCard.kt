@@ -83,6 +83,9 @@ object PermissionProbe {
         f.isFile && f.useLines { l -> l.any { it.contains("home_auto_start_failed") } }
     }.getOrDefault(false)
 
+    /** S48-5: yürüme algılama izni (Android 10 öncesinde gerekmez). */
+    fun activityRecognition(ctx: Context): Boolean = Build.VERSION.SDK_INT < 29 || granted(ctx, Manifest.permission.ACTIVITY_RECOGNITION)
+
     private fun granted(ctx: Context, p: String) = runCatching { ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
     private fun secureHas(ctx: Context, key: String) =
         runCatching { (Settings.Secure.getString(ctx.contentResolver, key) ?: "").contains("${ctx.packageName}/") }.getOrDefault(false)
@@ -139,6 +142,7 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
     var restrictedOpen by rememberSaveable { mutableStateOf(false) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val askWalk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         refresh++
         // Vardiyada Bluetooth izni verildi: scooter bağlantısı bir sonraki vardiyayı beklemeden açılır (RS `onRequestPermissionsResult` 3).
@@ -184,6 +188,13 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
         if (Permissions.batteryRequestShown(s)) {
             Column(Modifier.padding(start = WeemSpace.s, end = WeemSpace.s)) {
                 WButton(SetupText.BATTERY_REQUEST.get(lang), { ctx.safely { SystemPages.open(ctx, SystemPages.batteryRequest(ctx)) } }, kind = BtnKind.OUTLINE, icon = WeemIcons.Settings, modifier = Modifier.testTag("battery-request"))
+            }
+        }
+        // S48-5: yürüyüşle varış (Android 10+ "Fiziksel etkinlik" izni); isteğe bağlı, yalnız tek telefonda ve Provider'da; yoksa kural kapalı, eski kurallar sürer.
+        if (Build.VERSION.SDK_INT >= 29 && com.kuryelog.app.link.LinkHub.role.value != com.kuryelog.logic.link.LinkRole.RECEIVER) {
+            val walkOk = PermissionProbe.activityRecognition(ctx)
+            PermLine(SetupText.WALK_DETECT.get(lang), walkOk, badge = if (walkOk) null else SetupText.OPTIONAL.get(lang)) {
+                ctx.safely { askWalk.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
             }
         }
         Info(SetupText.BATTERY_HELP.get(lang))

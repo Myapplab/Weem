@@ -82,6 +82,20 @@ object Orders {
     @Volatile var navPort: NavPort = NavPort.NONE
         private set
     private var routeJob: Job? = null
+    private var walkJob: Job? = null
+    /** S48-5: adım sensörü yalnız hedefe ≤ 50 m kalındığında ([OrderFlow.walkArmed]) açılır; 2 sn'de bir denetlenir. */
+    private fun startWalkSensor(ctx: Context) {
+        if (walkJob != null) return
+        val app = ctx.applicationContext
+        val flow = flow(app)
+        val sensor = WalkSensor(app, flow)
+        walkJob = scope.launch {
+            while (true) {
+                Store.guarded(app, "walk_sensor") { sensor.sync(Store.shiftOn(app) && flow.walkArmed()) }
+                delay(2_000)
+            }
+        }
+    }
     fun bindNav(ctx: Context, port: NavPort) {
         navPort = port
         routeJob?.cancel()
@@ -173,6 +187,7 @@ object Orders {
     fun bind(ctx: Context) {
         Capture.sink = flow(ctx)
         CaptureState.host = OrdersHost
+        startWalkSensor(ctx)
     }
     /** ORDERS.md 4.2: `ShiftListeners` sırası `:app`'te — önce bu (cep nakdi M15, CASH PENDING M17), `core.dailyPack`'ten sonra [shiftHooks]. */
     fun cashPendingHooks(ctx: Context): ShiftMachine.Hooks = flow(ctx).cashPendingHooks
@@ -208,6 +223,7 @@ object Orders {
                 main.post { Store.guarded(ctx, "geocode") { done(result?.let { doubleArrayOf(it.latitude, it.longitude) }) } }
             }
         }
+        override fun scooterKmh(): Double? = Orders.scooter.live.value?.takeIf { it.fresh }?.scooter?.speedKmh
         override fun localCoordinate(address: String): DoubleArray? = Orders.localCoordinate(address)
         override fun openRoute(target: NavTarget) { main.post { Store.guarded(ctx, "order_route") { Orders.navPort.open(target) } } }
         override fun askCashTip(trip: TripRecord) { CashTipPrompt.ask(ctx, trip) }

@@ -103,6 +103,8 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         fun localCoordinate(address: String): DoubleArray? = null
         /** S48-4 E1: sipariş rotası ([OrderRoute]) açılır; Android tarafı ana iş parçacığında rota açma yoluna iletir (tek telefonda yerel, iki telefonda Provider yolu). */
         fun openRoute(target: NavTarget) {}
+        /** S48-5: taze scooter hızı (km/sa, `:scooter` verirse; yürüyüş algısı sürerken titreşimi elemek için), yoksa null. */
+        fun scooterKmh(): Double? = null
         /** K32: nakit bahşiş sorusu (`CashTipPrompt.ask`, Android). */
         fun askCashTip(trip: TripRecord) {}
         /** M15: yeni vardiyanın başında "Şu an cebinde ne kadar nakit var?" (`PocketCashPrompt.ask`, Android); cevap [recordPocketCash]'e gelir. */
@@ -118,6 +120,8 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     @Volatile private var navSummary: String? = null
     @Volatile private var navSummaryAt = 0L
     private val restaurantCoords = HashMap<String, DoubleArray>()
+    /** S48-5: yürüyüşle varış (adım zamanları [steps] ile gelir; kural yalnız hedefe ≤ 50 m iken kurulur, [walkArmed]). */
+    private val walk = WalkArrival()
     /** S48-4 E1: siparişten rota kuralı (açılmış aşamalar bellekte). */
     private val orderRoute = OrderRoute()
     /** D9: the shift's GPS fixes for Wolt restaurant arrivals (memory only). */
@@ -716,10 +720,16 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         venues.add(VenueArrival.Fix(now - age, fix.lat, fix.lon, if (fix.hasAccuracy) fix.accuracy.toDouble() else null, speedMps?.let { it * 3.6 }))
         // M19: the customer arrival from the same fix.
         val base = venues.live(core, ::venueOf, now, ::navOf) + venues.customers(core, ::customerCoord, now, ::customerNavOf)
-        val events = base.takeIf { it.isNotEmpty() } ?: return
+        // S48-5: yürüyüşle varış en sonda (ilk gelen varış kalır; yalnız bekleme varışını düzeltir).
+        val walked = walk.arrivals(core, fix, now - age, speedMps?.let { it * 3.6 }, env.scooterKmh(), now, ::venueOf, ::navOf, ::customerCoord, ::customerNavOf)
+        val events = (base + walked).takeIf { it.isNotEmpty() } ?: return
         env.observer.events(now, events, emptyMap(), core, sessions.openSessions(), idleUpdate = false)
         process(events); persist(true)
     }
+    /** S48-5: Android adım sensörünün bir adımı ([atMs] duvar saatinde). Yalnız [walkArmed] iken dinlenir. */
+    @Synchronized fun steps(atMs: Long) { walk.detector.step(atMs) }
+    /** S48-5: hedefe ≤ 50 m kalındı (yürüyüş kuralı kurulu): adım sensörü yalnız o zaman açılır. */
+    @Synchronized fun walkArmed(): Boolean = walk.armed
     /** E8: the navigation state (WEEM `NavPort.route`; Rawstats `YolGoNavReader`), kept in memory. */
     @Synchronized fun navigation(state: RouteStatus?, now: Long) {
         if (!shiftOn() || !core.running) return
