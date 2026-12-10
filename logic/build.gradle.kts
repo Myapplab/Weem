@@ -41,6 +41,13 @@ subprojects {
     }
 
     tasks.withType<Test>().configureEach {
+        // S47-A1: test sınıfları ayrı JVM çatallarında paralel. Çatal taraması: ortak sabit dosya yok (capture'daki build/tmp/*
+        // dizinleri sınıf başına ayrı), TimeZone/Locale/System.setProperty yok; süre eşikli testler map'te (RouteEngineTest).
+        // Modüller de paralel koştuğundan çatal sayısı 2 ile sınırlı; çatal yığını küçük tutulur (varsayılan başlangıç yığını RAM'in
+        // 1/64'ü: ~8 modül x çatal Windows'ta "paging file too small" ile JVM'leri öldürdü).
+        maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 2)
+        minHeapSize = "64m"
+        maxHeapSize = "768m"
         inputs.files(scannedSources).withPropertyName("repoSources").withPathSensitivity(PathSensitivity.RELATIVE)
         testLogging {
             events("failed")
