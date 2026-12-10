@@ -11,15 +11,22 @@ import android.os.SystemClock
 import android.view.Display
 import android.view.Surface
 import com.kuryelog.logic.map.geo.Geo
+import com.kuryelog.logic.map.ui.CompassTrust
 import com.kuryelog.logic.map.ui.MapCamera
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Pusula (MAP.md 7.6; YolGo `MainActivity.kt:340-374`; S38'de bağlandı): döndürme vektörü; telefon dikse (`|R[8]| < 0,7`, gidonda) arka kameranın baktığı yön,
  * yataysa ekranın üst kenarının yönü (ekran döndürmesi hesaba katılır); manyetik sapma eklenir (gerçek kuzey; GPS yönüyle aynı). Gerçek zamanlı: ~33 Hz,
- * ≥ [MIN_CHANGE_DEG] değişimde ve en sık [MIN_INTERVAL_MS]'de bir bildirir. Yalnız harita görünürken açılır (çağıran kapatır; pil).
+ * ≥ [MIN_CHANGE_DEG] değişimde ve en sık [MIN_INTERVAL_MS]'de bir bildirir. Doğruluk ve manyetik alan güvenilirliği [CompassTrust] ile izlenir.
+ * Yalnız harita görünürken açılır (çağıran kapatır; pil).
  */
-internal class CompassSensor(private val app: Context, private val onHeading: (Double) -> Unit) : SensorEventListener {
+internal class CompassSensor(
+    private val app: Context,
+    private val onHeading: (Double) -> Unit,
+    private val onTrust: (Boolean) -> Unit,
+) : SensorEventListener {
     private val sensors = app.getSystemService(SensorManager::class.java)
     private val rot = FloatArray(9)
     private val screen = FloatArray(9)
@@ -31,6 +38,8 @@ internal class CompassSensor(private val app: Context, private val onHeading: (D
     private var lastDeg = Double.NaN
     private var lastAtMs = 0L
     private var on = false
+    private var trust = CompassTrust()
+    private var lastTrusted = true
 
     /** Sensör yoksa false (yön GPS'ten). [lat]/[lon] manyetik sapma için son konum (yoksa Bakü). */
     fun start(lat: Double? = null, lon: Double? = null): Boolean {
@@ -41,6 +50,11 @@ internal class CompassSensor(private val app: Context, private val onHeading: (D
             GeomagneticField((lat ?: MapCamera.BAKU.lat).toFloat(), (lon ?: MapCamera.BAKU.lon).toFloat(), 0f, System.currentTimeMillis()).declination
         }.getOrDefault(0f)
         on = runCatching { sm.registerListener(this, sensor, SAMPLING_US) }.getOrDefault(false)
+        if (on) {
+            sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let { mag ->
+                runCatching { sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_NORMAL) }
+            }
+        }
         return on
     }
 
@@ -49,6 +63,8 @@ internal class CompassSensor(private val app: Context, private val onHeading: (D
         runCatching { sensors?.unregisterListener(this) }
         on = false
         lastDeg = Double.NaN
+        trust = CompassTrust()
+        lastTrusted = true
     }
 
     private fun displayRotation(now: Long): Int {
@@ -59,8 +75,28 @@ internal class CompassSensor(private val app: Context, private val onHeading: (D
         return rotation
     }
 
+    private fun reportTrust(now: Long) {
+        val t = trust.trusted(now)
+        if (t != lastTrusted) {
+            lastTrusted = t
+            onTrust(t)
+        }
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
         val now = SystemClock.uptimeMillis()
+        if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+            if (event.values.size >= 3) {
+                val x = event.values[0].toDouble()
+                val y = event.values[1].toDouble()
+                val z = event.values[2].toDouble()
+                trust.onField(sqrt(x * x + y * y + z * z), now)
+                reportTrust(now)
+            }
+            return
+        }
+        trust.onStatus(event.accuracy, now)
+        reportTrust(now)
         if (now - lastAtMs < MIN_INTERVAL_MS) return
         SensorManager.getRotationMatrixFromVector(rot, event.values)
         // Ekran koordinatları: Y ekranın üstü (yatay kilitte cihazın yan kenarı).
@@ -84,7 +120,12 @@ internal class CompassSensor(private val app: Context, private val onHeading: (D
         onHeading(deg)
     }
 
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        if (!on || sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) return
+        val now = SystemClock.uptimeMillis()
+        trust.onStatus(accuracy, now)
+        reportTrust(now)
+    }
 
     companion object {
         /** ~33 Hz (SENSOR_DELAY_UI ~16 Hz gerçek zamanlı hissettirmiyordu; GAME 50 Hz gereksiz). */

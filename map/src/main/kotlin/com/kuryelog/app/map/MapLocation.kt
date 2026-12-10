@@ -57,7 +57,11 @@ fun rememberMapPuck(enabled: Boolean, graph: RoadGraph?): State<PuckView?> {
             animator.onStep(step, motion.accuracyM, motion.heading.value, GeoPoint(loc.latitude, loc.longitude), SystemClock.uptimeMillis())
             wake.trySend(Unit)
         }
-        val compass = CompassSensor(context.applicationContext) { deg -> animator.onCompass(deg); wake.trySend(Unit) }
+        val compass = CompassSensor(
+            context.applicationContext,
+            onHeading = { deg -> animator.onCompass(deg); wake.trySend(Unit) },
+            onTrust = { animator.setCompassTrusted(it); wake.trySend(Unit) },
+        )
         val started = listen && start(context, lm, listener)
         val here = view.value?.raw
         val compassOn = listen && compass.start(here?.lat, here?.lon)

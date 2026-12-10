@@ -130,4 +130,66 @@ class PuckAnimatorTest {
         assertEquals(1 - 0.85 * 0.85, CameraEase.factor(0.15, 80, 160), 1e-9)
         assertEquals(0.0, CameraEase.factor(0.15, 80, 0), 1e-9)
     }
+
+    @Test
+    fun `dururken güvenilmez pusula 90 derece dönünce yön son GPS yönünde kalır 61 saniye sonra da`() {
+        val a = PuckAnimator()
+        a.onCompass(200.0)
+        a.onStep(step(p0, course = 90.0, jump = true), 5.0, 90.0, p0, 0)
+        a.frame(0)
+        a.onStep(step(p0, course = null), 5.0, null, p0, 1_000)
+        a.setCompassTrusted(false)
+        repeat(40) { a.onCompass(290.0) }
+        assertEquals(90.0, a.frame(1_033)!!.heading!!, 1e-9)
+        assertFalse(a.busy(1_066))
+        assertFalse(a.busy(61_000))
+        assertNull(a.frame(61_000))
+        assertEquals(90.0, PuckHeading().apply { onFix(90.0, 200.0, 0) }.current(false, 290.0, null, 61_000, compassTrusted = false)!!, 1e-9)
+    }
+
+    @Test
+    fun `hareketteyken pusula güvenilmezse pusula dönüşü eklenmez`() {
+        val a = PuckAnimator()
+        a.onCompass(200.0)
+        a.setCompassTrusted(false)
+        a.onStep(step(p0, course = 90.0, jump = true), 5.0, 90.0, p0, 0)
+        assertEquals(90.0, a.frame(0)!!.heading!!, 1e-9)
+        repeat(40) { a.onCompass(240.0) }
+        assertFalse(a.busy(33))
+        assertNull(a.frame(33))
+    }
+
+    @Test
+    fun `hiç GPS yönü yokken pusula güvenilmezse filtreli GPS yönü veya null döner`() {
+        val a = PuckAnimator()
+        a.setCompassTrusted(false)
+        a.onCompass(120.0)
+        a.onStep(step(p0, course = null, jump = true), 5.0, null, p0, 0)
+        assertNull(a.frame(0)!!.heading)
+
+        a.onStep(step(p0, course = null), 5.0, 45.0, p0, 1_000)
+        assertEquals(45.0, a.frame(1_000)!!.heading!!, 1e-9)
+    }
+
+    @Test
+    fun `güven dönünce bayat pusula dönüşü sonraki GPS okumasına kadar eklenmez`() {
+        val a = PuckAnimator()
+        a.onCompass(200.0)
+        a.onStep(step(p0, course = 90.0, jump = true), 5.0, 90.0, p0, 0)
+        assertEquals(90.0, a.frame(0)!!.heading!!, 1e-9)
+
+        a.setCompassTrusted(false)
+        repeat(40) { a.onCompass(230.0) }
+        a.setCompassTrusted(true)
+        // Henüz yeni GPS okuması gelmedi: bayat 200 → 230 farkı (+30°) eklenmemeli.
+        assertFalse(a.busy(500))
+        assertNull(a.frame(500))
+
+        // Yeni GPS okuması gelince pusula yeniden çapalanır ve dönüş eklenir.
+        a.onStep(step(p0, course = 90.0), 5.0, 90.0, p0, 1_000)
+        repeat(40) { a.onCompass(245.0) }
+        var h = 90.0
+        for (t in 1..20) h = a.frame(1_000 + t * 33L)?.heading ?: h
+        assertEquals(105.0, h, 0.5)
+    }
 }
