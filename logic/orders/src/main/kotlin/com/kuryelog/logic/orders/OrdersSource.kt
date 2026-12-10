@@ -35,6 +35,9 @@ interface OrdersSource {
     /** Araçlar → "<platform>: iptal gözlemi kaydet": yalnız istatistik notu, platformda işlem yapmaz. False: kaydedilemedi. */
     fun markCancellationObservation(pkg: String): Boolean = false
 
+    /** S48-4 E4: kabul zinciri satırları (son teklif; yalnız bugünün kayıtlarından); kayıt yoksa boş. */
+    fun chain(tl: (String, String) -> String): List<String> = emptyList()
+
     fun platformTotals(day: String): List<PlatformTotals.Total>
     fun platformHistoryRows(day: String): List<JSONObject>
     fun cashPendingRows(day: String): List<JSONObject>
@@ -119,6 +122,7 @@ class LogOrdersSource(
         val f = file(day, PlatformTotals.FILE)
         if (!f.exists()) emptyList() else f.useLines { PlatformTotals.latest(it.asIterable()) }
     } catch (e: Exception) { emptyList() }
+    override fun chain(tl: (String, String) -> String): List<String> = ChainStatus.lines(rows(today(), OrderFlow.ORDERS_FILE), rows(today(), EVENTS_FILE), tl)
     override fun platformHistoryRows(day: String) = rows(day, PlatformHistory.FILE)
     override fun cashPendingRows(day: String) = rows(day, CashPending.FILE)
     override fun pocketCashRows(day: String) = rows(day, PocketCash.FILE)

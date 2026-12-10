@@ -89,6 +89,8 @@ object TwoPhone {
         }
         val nav = Store.guarded(app, "two_phone_nav") { NavRuntime.get(app) }
         val events = Store.guarded(app, "two_phone_events") { Orders.events(app) }
+        // S48-4: sipariş rotası ve rota durumu; Provider'da rota Receiver'dadır (hedef oraya gider, ulaşamazsa yerelde açılır), öteki rollerde yerel.
+        Store.guarded(app, "two_phone_order_route") { Orders.bindNav(app, if (b?.role == LinkRole.PROVIDER) b.nav else nav?.port ?: NavPort.NONE) }
         val day = Store.guarded(app, "two_phone_day") { DayRuntime.get(app) }
         nav?.controller?.forward = null
         // S44: yalnız Provider'da arama uygulamasının numarası Receiver'a (ayar açıkken).
