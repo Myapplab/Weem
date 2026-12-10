@@ -111,6 +111,30 @@ object SurfaceText {
         return "${tl(lang, "Şu seviyeleri kalibre et", "Bu səviyyələri kalibrasiya et")}: ${levels.joinToString(", ")} · $band ±2,5 km/h"
     }
 
+    // ---- S48-6 göreli ölçek ve kısımlar ----
+
+    /** Ölçek satırı: geçerliyse uç sokaklar ve kesinleşen uzunluk, değilse "Ölçek oluşuyor: <m> / 1000 m". */
+    fun scaleLine(stats: QualityStats, ends: QualityScale.Ends?, unnamed: String, lang: Lang): String {
+        if (ends?.valid != true) return "${tl(lang, "Ölçek oluşuyor", "Şkala formalaşır")}: ${Math.round(stats.finalM)} / ${QualityScale.VALID_M.toInt()} m"
+        val best = stats.bestName?.takeIf { it.isNotEmpty() } ?: unnamed
+        val worst = stats.worstName?.takeIf { it.isNotEmpty() } ?: unnamed
+        return "${tl(lang, "En iyi", "Ən yaxşı")}: $best · ${tl(lang, "En kötü", "Ən pis")}: $worst · ${km(stats.finalM)} ${tl(lang, "kesinleşti", "dəqiqləşdi")}"
+    }
+
+    /** Kısım satırı: "<baş>–<son> m · <yön> · <1–10>" (geçersiz ölçekte "—"). */
+    fun sectionTitle(fromM: Double, toM: Double, direction: Int, score10: Double?) =
+        "${Math.round(fromM)}–${Math.round(toM)} m · ${if (direction == 0) "→" else "←"} · ${score10?.let { String.format(Locale.US, "%.1f", it).replace('.', ',') } ?: "—"}"
+
+    /** Kısım alt yazısı: ham RMS, hız, darbe; komşudan doldurulan hücre varsa not. */
+    fun sectionSubtitle(rms: Double, kmh: Double, peak: Double, filled: Int, lang: Lang) =
+        "RMS ${f(3, rms)} m/s² · ${Math.round(kmh)} ${tl(lang, "km/sa", "km/saat")} · ${tl(lang, "darbe", "zərbə")} ${f(1, peak)} m/s²" +
+            if (filled > 0) " · ${tl(lang, "komşudan", "qonşudan")} $filled" else ""
+
+    /** Ölçüm ekranındaki sayılar: kesinleşen ve bekleyen uzunluk, ölçülemeyen şerit. */
+    fun qualityCounts(stats: QualityStats, lang: Lang) =
+        "${tl(lang, "Kesinleşen", "Dəqiqləşən")}: ${km(stats.finalM)} · ${tl(lang, "bekleyen", "gözləyən")}: ${km(stats.pendingM)} · " +
+            "${tl(lang, "ölçülemeyen şerit", "ölçülə bilməyən zolaq")}: ${stats.unmeasurable}"
+
     private fun f(digits: Int, v: Double?) = v?.let { String.format(Locale.US, "%.${digits}f", it) } ?: "—"
 
     /** Parça ayrıntısı: rota/harita puanı, güven, geçiş ve mesafe, bozuk oran, darbe yoğunluğu, geçilebilirlik notu, son ölçüm. */

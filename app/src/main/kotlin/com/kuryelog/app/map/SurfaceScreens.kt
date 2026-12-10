@@ -57,13 +57,13 @@ import com.kuryelog.app.ui.WeemType
 import com.kuryelog.app.ui.color
 import com.kuryelog.logic.app.Text as Str
 import com.kuryelog.logic.core.Lang
-import com.kuryelog.logic.map.calibration.RoadCalibrationRecord
-import com.kuryelog.logic.map.calibration.RoadCalibrationReferences
-import com.kuryelog.logic.map.roads.ProfileReferences
 import com.kuryelog.logic.map.roads.RoadsText
 import com.kuryelog.logic.map.roads.Street
 import com.kuryelog.logic.map.roads.StreetScores
 import com.kuryelog.logic.map.surface.Passability
+import com.kuryelog.logic.map.surface.QualityGrid
+import com.kuryelog.logic.map.surface.QualitySection
+import com.kuryelog.logic.map.surface.QualityStats
 import com.kuryelog.logic.map.surface.SurfaceLabel
 import com.kuryelog.logic.map.surface.SurfaceMark
 import com.kuryelog.logic.map.surface.SurfaceProfile
@@ -74,12 +74,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-// Y13/Y14 ekranları (A10.4b): Yollarım → Kalite sekmesinin "Yol puanları" bölümü, sokak parçaları, parça ayrıntısı, Ölçüm ve kalibrasyon.
+// Y13 ekranları (A10.4b; S48-6 yol kalitesi): Yollarım → Kalite sekmesinin "Yol puanları" bölümü, sokak kısımları, kısım ayrıntısı, Ölçüm.
 // YolGo `surface_screen.dart` @ 870ab6e; metin ve sıra `logic/map` `SurfaceText`/`StreetScores`'ta (testli), burada yalnız çizim. Cihazda denenmedi.
 
-/** Ölçülmüş parçalar, kalibrasyon kayıtları ve yol adları: ekranların ortak verisi (parçalar değişince yeniden okunur). */
-internal class SurfaceData(val summaries: List<SurfaceSummary>, val records: List<RoadCalibrationRecord>, val names: Map<Long, String>) {
-    val references = ProfileReferences(records)
+/** Kesinleşmiş kısımlar ve yol adları: ekranların ortak verisi (kısımlar değişince yeniden okunur). Puan göreli ölçekten (1–10). */
+internal class SurfaceData(val summaries: List<SurfaceSummary>, val names: Map<Long, String>) {
     fun streets(): List<Street> = StreetScores.buildStreets(summaries, StreetScores.relativeScorer) { names[it] }
     fun nameOf(way: Long, lang: Lang) = names[way]?.takeIf { it.isNotEmpty() } ?: SurfaceUiText.UNNAMED_ROAD.get(lang)
 }
@@ -90,9 +89,7 @@ internal fun rememberSurfaceData(): SurfaceData {
     val rt = remember { NavRuntime.get(ctx).surface }
     val pieces by rt.summaries.collectAsState()
     val road by NavRuntime.get(ctx).roads.book.states.collectAsState()
-    val calibration by RoadCalibrationService.state.collectAsState()
-    val records by produceState(emptyList<RoadCalibrationRecord>(), calibration.phase, pieces.size) { value = withContext(Dispatchers.IO) { rt.calibrationRecords() } }
-    return remember(pieces, records, road.k.names.size) { SurfaceData(pieces, records, rt.streetNames()) }
+    return remember(pieces, road.k.names.size) { SurfaceData(pieces, rt.streetNames()) }
 }
 
 @Composable
@@ -110,13 +107,17 @@ internal fun streetRows(data: SurfaceData, lang: Lang): List<StreetRowView> = da
  * (kötüden iyiye, "ölçüm az" sonda). Sokağa dokununca [onStreet] (anahtar, ad). Çalışma zamanına bağlı hâli [SurfaceQualitySection].
  */
 @Composable
-internal fun SurfaceQualityPanel(lang: Lang, measurement: String, streets: List<StreetRowView>, layerOn: Boolean, onLayer: (Boolean) -> Unit, onStreet: (String, String) -> Unit, onSetup: () -> Unit) {
+internal fun SurfaceQualityPanel(
+    lang: Lang, measurement: String, streets: List<StreetRowView>, layerOn: Boolean, onLayer: (Boolean) -> Unit, onStreet: (String, String) -> Unit, onSetup: () -> Unit,
+    scale: String? = null,
+) {
     Column(Modifier.fillMaxWidth().padding(top = WeemSpace.m), verticalArrangement = Arrangement.spacedBy(WeemSpace.m)) {
         SettingsGroup(null, dividerInset = 70.dp) {
             Column(Modifier.padding(WeemSpace.l), verticalArrangement = Arrangement.spacedBy(WeemSpace.xs)) {
                 Text(SurfaceUiText.ROAD_SCORES.get(lang), style = WeemType.titleM)
                 Text(SurfaceText.qualityIntro(lang), style = WeemType.bodyS, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(measurement, style = WeemType.labelL, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("surface-state"))
+                scale?.let { Text(it, style = WeemType.bodyS, modifier = Modifier.testTag("surface-scale")) }
             }
             ListRow(SurfaceUiText.SETUP.get(lang), Modifier.testTag("surface-setup"), icon = WeemIcons.Vibration, chevron = true, onClick = onSetup)
             SwitchRow(SurfaceUiText.LAYER.get(lang), layerOn, onLayer, icon = WeemIcons.Layers)
@@ -141,39 +142,47 @@ fun SurfaceQualitySection(lang: Lang, onStreet: (String, String) -> Unit, onSetu
     val view by rt.view.collectAsState()
     val settings by MapSettingsRepo.settings(ctx).collectAsState()
     val rows = remember(data, lang) { streetRows(data, lang) }
-    SurfaceQualityPanel(lang, SurfaceText.measurementLabel(view.decision.state, lang), rows, settings.showQualityLayer,
-        { on -> MapSettingsRepo.update(ctx) { it.copy(showQualityLayer = on) } }, onStreet, onSetup)
-}
-
-/** Yol puanı satırları ([SurfaceText.roadScore]); eksik seviye satırına dokununca [onCalibrate] (bant). */
-@Composable
-internal fun RoadScoreLines(refs: RoadCalibrationReferences, rms: Double?, speedKmh: Double?, lang: Lang, onCalibrate: ((Int) -> Unit)?, confirmedShock: Boolean = false) {
-    val v = remember(refs, rms, speedKmh, lang, confirmedShock) { SurfaceText.roadScore(refs, rms, speedKmh, lang, confirmedShock = confirmedShock) }
-    Column {
-        for (l in v.lines) Text(l, style = WeemType.bodyS)
-        v.prompt?.let { p ->
-            val band = v.promptBand
-            if (onCalibrate != null && band != null) WButton(p, { onCalibrate(band) }, kind = BtnKind.TEXT, icon = WeemIcons.Tune)
-            else Text(p, style = WeemType.bodyS)
-        }
+    val scale by produceState<String?>(null, data, lang) {
+        value = withContext(Dispatchers.IO) { runCatching { SurfaceText.scaleLine(rt.book.stats, rt.book.ends, SurfaceUiText.UNNAMED_ROAD.get(lang), lang) }.getOrNull() }
     }
+    SurfaceQualityPanel(lang, SurfaceText.measurementLabel(view.decision.state, lang), rows, settings.showQualityLayer,
+        { on -> MapSettingsRepo.update(ctx) { it.copy(showQualityLayer = on) } }, onStreet, onSetup, scale)
 }
 
-/** Bir sokağın 50 m parçaları: E10 puanı, güven, geçiş, darbe; dokununca ayrıntı. */
+/** Kısım satırı: başlık ("<baş>–<son> m · <yön> · <1–10>") ve alt yazı (ham RMS, hız, darbe, komşudan). */
+internal class SectionRowView(val key: String, val title: String, val subtitle: String, val score10: Double?)
+
+/** Sokağın kısımları şerit ve konum sırasıyla; [sections] özet anahtarı → kitaptaki kısım (komşudan doldurma sayısı için). */
+internal fun sectionRows(pieces: List<SurfaceSummary>, sections: Map<String, QualitySection>, lang: Lang): List<SectionRowView> =
+    pieces.sortedWith(compareBy<SurfaceSummary>({ it.way }, { it.direction }, { it.key.substringBeforeLast('/') }, { it.segmentIndex })).map { s ->
+        val from = QualityGrid.start(s.segmentIndex)
+        val score = if (s.confidence > 0) 1 + s.score * .09 else null
+        val sec = sections[s.key]
+        SectionRowView(s.key, SurfaceText.sectionTitle(from, from + s.segmentLength, s.direction, score),
+            SurfaceText.sectionSubtitle(sec?.rms ?: s.rms, sec?.kmh ?: ((s.speed ?: 0.0) * 3.6), sec?.peak ?: s.hardest, sec?.filled ?: 0, lang), score)
+    }
+
+/** Bir sokağın kesinleşmiş kısımları (S48-6): göreli 1–10 puan, ham ölçüm; dokununca ayrıntı; altta "Bu sokağı yeniden ölç". */
 @Composable
-fun StreetPiecesScreen(lang: Lang, streetKey: String, title: String, onBack: () -> Unit, onCalibrate: (Int) -> Unit) {
+fun StreetPiecesScreen(lang: Lang, streetKey: String, title: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val rt = remember { NavRuntime.get(ctx).surface }
     val data = rememberSurfaceData()
     var detail by remember { mutableStateOf<SurfaceSummary?>(null) }
+    var confirmReset by remember { mutableStateOf(false) }
     val street = remember(data, streetKey) {
-        StreetScores.buildStreets(data.summaries.filter { StreetScores.streetKeyOf(it.way, data.names[it.way]) == streetKey }, data.references::score) { data.names[it] }.firstOrNull()
+        StreetScores.buildStreets(data.summaries.filter { StreetScores.streetKeyOf(it.way, data.names[it.way]) == streetKey }, StreetScores.relativeScorer) { data.names[it] }.firstOrNull()
     }
-    val pieces = remember(street) {
-        street?.pieces?.sortedWith { a, b ->
-            val av = street.scores[a.key]; val bv = street.scores[b.key]
-            if (av == null || bv == null) (if (av == null) (if (bv == null) a.key.compareTo(b.key) else 1) else -1)
-            else av.compareTo(bv).let { if (it == 0) a.key.compareTo(b.key) else it }
-        }.orEmpty()
+    val sections by produceState(emptyMap<String, QualitySection>(), street) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                street?.pieces.orEmpty().mapNotNull { p ->
+                    rt.book.sectionsOf(p.key.substringBeforeLast('/')).firstOrNull { it.from == p.segmentIndex }?.let { p.key to it }
+                }.toMap()
+            }.getOrDefault(emptyMap())
+        }
     }
+    val rows = remember(street, sections, lang) { sectionRows(street?.pieces.orEmpty(), sections, lang) }
     SubScreen(title, Str.BACK.get(lang), onBack) {
         if (street == null) EmptyState(SurfaceUiText.NO_MEASUREMENT.get(lang), icon = WeemIcons.Vibration)
         else WCard {
@@ -185,37 +194,39 @@ fun StreetPiecesScreen(lang: Lang, streetKey: String, title: String, onBack: () 
                 Text(StreetScores.label(street.score, lang), style = WeemType.numM)
             }
         }
-        if (pieces.isNotEmpty()) SettingsGroup(null) {
-            for (s in pieces) {
-                val score = street?.scores?.get(s.key)
-                val dim = s.confidence < .3 || score == null
-                Column(Modifier.fillMaxWidth().clickable { detail = s }.padding(horizontal = WeemSpace.l, vertical = WeemSpace.m).testTag("road-score-${s.key}")) {
+        if (rows.isNotEmpty()) SettingsGroup(null) {
+            for (r in rows) {
+                val s = street?.pieces?.firstOrNull { it.key == r.key } ?: continue
+                Column(Modifier.fillMaxWidth().clickable { detail = s }.padding(horizontal = WeemSpace.l, vertical = WeemSpace.m).testTag("road-score-${r.key}")) {
                     Text(
-                        SurfaceText.pieceTitle(data.nameOf(s.way, lang), s), style = WeemType.titleS, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else tone(score!!.level / 10),
+                        r.title, style = WeemType.titleS, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = r.score10?.let { tone(it / 10) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    RoadScoreLines(data.references.of(s.profile), s.dominantRoadBand?.rms, s.dominantRoadBand?.let { it.speed * 3.6 }, lang, onCalibrate, s.confirmedShock)
-                    Text(SurfaceText.pieceSubtitle(s, lang), style = WeemType.bodyS, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(r.subtitle, style = WeemType.bodyS, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+        WButton(SurfaceUiText.RESET_STREET.get(lang), { confirmReset = true }, Modifier.testTag("street-reset"), kind = BtnKind.OUTLINE, icon = WeemIcons.Refresh, fill = true)
     }
-    detail?.let { SurfaceDetailDialog(lang, it, data, onCalibrate = { b -> detail = null; onCalibrate(b) }) { detail = null } }
+    detail?.let { SurfaceDetailDialog(lang, it, data) { detail = null } }
+    if (confirmReset) ConfirmDialog(
+        title = SurfaceUiText.RESET_STREET.get(lang), confirm = SurfaceUiText.RESET.get(lang), dismiss = RoadsText.cancel(lang),
+        onConfirm = { confirmReset = false; rt.resetStreet(streetKey); onBack() },
+        onDismiss = { confirmReset = false },
+    ) { Text(SurfaceUiText.RESET_STREET_CONFIRM.get(lang), style = WeemType.bodyM) }
 }
 
 /** Parça ayrıntısı: puanlar, mesafe, darbe olayları (türünü doğrula), teknik ölçümler; "Yüzey türü veya kapanış kaydet". */
 @Composable
-private fun SurfaceDetailDialog(lang: Lang, s: SurfaceSummary, data: SurfaceData, onCalibrate: (Int) -> Unit, onClose: () -> Unit) {
+private fun SurfaceDetailDialog(lang: Lang, s: SurfaceSummary, data: SurfaceData, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val rt = remember { NavRuntime.get(ctx) }
     val events by produceState(emptyList<JSONObject>(), s.key) { value = withContext(Dispatchers.IO) { runCatching { rt.surface.store.impactEvents(s.key) }.getOrDefault(emptyList()) } }
     var edit by remember { mutableStateOf<Triple<Long, Pair<Double, Double>, SurfaceMark?>?>(null) }
     var tech by remember { mutableStateOf(false) }
-    val refs = remember(data, s.profile) { RoadCalibrationReferences(data.records.filter { it.profile == s.profile }) }
     // K4: uzun ayrıntı alttan açılan sayfada.
     WSheet(onDismiss = onClose, title = data.nameOf(s.way, lang)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(WeemSpace.xs)) {
-            RoadScoreLines(refs, s.dominantRoadBand?.rms, s.dominantRoadBand?.let { it.speed * 3.6 }, lang, onCalibrate, s.confirmedShock)
             for (l in SurfaceText.detailLines(s, lang)) Text(l, style = WeemType.bodyM)
             if (events.isNotEmpty()) {
                 SectionLabel(SurfaceUiText.IMPACT_EVENTS.get(lang))
@@ -269,9 +280,9 @@ private fun EditSurfaceMarkDialog(lang: Lang, way: Long, lat: Double, lon: Doubl
     }
 }
 
-/** Ölçüm ve kalibrasyon: durum, montaj profili, duraklat, montaj yönü, kontrollü kalibrasyon etiketi, hız aralıkları, tanılama. */
+/** Ölçüm: durum, montaj profili, duraklat, montaj yönü, yol kalitesi sayıları (S48-6), hız aralıkları, tanılama. */
 @Composable
-fun SurfaceSetupScreen(lang: Lang, onBack: () -> Unit, onCalibration: () -> Unit) {
+fun SurfaceSetupScreen(lang: Lang, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val rt = remember { NavRuntime.get(ctx).surface }
     val view by rt.view.collectAsState()
@@ -285,6 +296,7 @@ fun SurfaceSetupScreen(lang: Lang, onBack: () -> Unit, onCalibration: () -> Unit
     var rawOn by remember { mutableStateOf(rt.rawEnabled) }
     // Etkinlik tanıma izni (Android 10+): verilince sensörler yeniden kaydedilir ki adım dedektörü açılsın.
     var motionGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 29 || ctx.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED) }
+    val counts by produceState<QualityStats?>(null, summaries, rev) { value = withContext(Dispatchers.IO) { runCatching { rt.book.stats }.getOrNull() } }
     val askMotion = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> motionGranted = ok; rt.motionPermissionChanged(); rev++ }
     fun toast(text: String) = Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show()
     SubScreen(SurfaceUiText.SETUP_TITLE.get(lang), Str.BACK.get(lang), onBack) {
@@ -308,18 +320,15 @@ fun SurfaceSetupScreen(lang: Lang, onBack: () -> Unit, onCalibration: () -> Unit
             ListRow(SurfaceUiText.NEW_PROFILE.get(lang), subtitle = SurfaceUiText.NEW_PROFILE_HELP.get(lang), icon = WeemIcons.Add, onClick = { newProfile = true })
             ListRow(SurfaceUiText.SAVE_MOUNT.get(lang), icon = WeemIcons.Check, onClick = { if (rt.saveMount()) { rev++ } else toast(SurfaceUiText.MOUNT_NOT_READY.get(lang)) })
         }
-        SettingsGroup(SurfaceUiText.CONTROLLED.get(lang), footer = SurfaceUiText.CONTROLLED_HELP.get(lang), dividerInset = 52.dp, selectableGroup = true) {
-            for ((key, text) in listOf<Pair<String?, String>>(
-                null to SurfaceUiText.CALIBRATION_OFF.get(lang), "smooth" to SurfaceUiText.KNOWN_SMOOTH.get(lang), "rough" to SurfaceUiText.KNOWN_ROUGH.get(lang),
-            )) RadioRow(text, rt.calibrationLabel == key, { rt.setCalibrationLabel(key); rev++ })
+        counts?.let { c ->
+            SettingsGroup(null) {
+                ListRow(SurfaceUiText.QUALITY_TITLE.get(lang), Modifier.testTag("surface-quality-counts"), subtitle = SurfaceText.qualityCounts(c, lang), icon = WeemIcons.Vibration)
+            }
         }
         SettingsGroup(null) {
             for (bin in 0..3) ListRow(SurfaceText.SPEED_BINS[bin], subtitle = SurfaceText.bandStatus(profile.bands[bin], lang), icon = WeemIcons.Speed)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(WeemSpace.s)) {
-            WButton(SurfaceUiText.CALCULATE.get(lang), { runCatching { store.calibrate() }; rev++ }, Modifier.weight(1f), kind = BtnKind.OUTLINE)
-            WButton(SurfaceUiText.ROAD_CALIBRATION.get(lang), onCalibration, Modifier.weight(1f).testTag("surface-road-calibration"), icon = WeemIcons.Tune)
-        }
+        WButton(SurfaceUiText.CALCULATE.get(lang), { runCatching { store.calibrate() }; rev++ }, kind = BtnKind.OUTLINE, fill = true)
         SettingsGroup(null, dividerInset = 70.dp) {
             ListRow(
                 SurfaceUiText.MOTION_TITLE.get(lang), subtitle = (if (motionGranted) SurfaceUiText.MOTION_ALLOWED else SurfaceUiText.MOTION_LIMITED).get(lang),

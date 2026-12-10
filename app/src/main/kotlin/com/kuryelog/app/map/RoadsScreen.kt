@@ -357,15 +357,14 @@ fun RoadsHost(lang: Lang, onBack: () -> Unit, initialTab: Int = 0) {
             clearGhosts = { rt.book.clearGhosts() },
         )
     }
-    // Y13/Y14 alt ekranları (A10.4b): sokak parçaları, ölçüm ve kalibrasyon, yol kalitesi kalibrasyonu.
+    // Y13 alt ekranları (A10.4b; S48-6): sokak kısımları, ölçüm.
     var sub by remember { mutableStateOf<SurfaceSub?>(null) }
     sub?.let { target ->
-        BackHandler { sub = if (target is SurfaceSub.Street || target is SurfaceSub.Calibration) (if (target is SurfaceSub.Calibration && target.from != null) target.from else SurfaceSub.Setup.takeIf { target is SurfaceSub.Calibration }) else null }
+        BackHandler { sub = null }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when (target) {
-                is SurfaceSub.Street -> StreetPiecesScreen(lang, target.key, target.title, onBack = { sub = null }, onCalibrate = { sub = SurfaceSub.Calibration(it, target) })
-                SurfaceSub.Setup -> SurfaceSetupScreen(lang, onBack = { sub = null }, onCalibration = { sub = SurfaceSub.Calibration(20, SurfaceSub.Setup) })
-                is SurfaceSub.Calibration -> RoadCalibrationScreen(lang, target.band, onBack = { sub = target.from })
+                is SurfaceSub.Street -> StreetPiecesScreen(lang, target.key, target.title, onBack = { sub = null })
+                SurfaceSub.Setup -> SurfaceSetupScreen(lang, onBack = { sub = null })
             }
         }
         return
@@ -416,5 +415,4 @@ internal fun bikewayStats(g: RoadGraph): Pair<Int, Double> {
 internal sealed interface SurfaceSub {
     data class Street(val key: String, val title: String) : SurfaceSub
     data object Setup : SurfaceSub
-    data class Calibration(val band: Int, val from: SurfaceSub?) : SurfaceSub
 }

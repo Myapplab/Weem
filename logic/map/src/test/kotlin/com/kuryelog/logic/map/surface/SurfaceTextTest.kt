@@ -128,4 +128,21 @@ class SurfaceTextTest {
         for (t in SurfaceUiText.entries) { assertTrue(t.name, t.tr.isNotBlank()); assertTrue(t.name, t.az.isNotBlank()) }
         assertEquals(setOf("NEW_PROFILE_HINT"), SurfaceUiText.entries.filter { it.tr == it.az }.map { it.name }.toSet())
     }
+
+    // ---- S48-6 ----
+
+    @Test fun scaleLineShowsEndsWhenValidOtherwiseProgress() {
+        val stats = QualityStats(finalM = 1200.0, bestName = "Nizami", best = .2, worstName = "", worst = .8)
+        assertEquals("En iyi: Nizami · En kötü: isimsiz yol · 1.2 km kesinleşti",
+            SurfaceText.scaleLine(stats, QualityScale.Ends(.2, .8, 1200.0), "isimsiz yol", Lang.TR))
+        assertEquals("Ölçek oluşuyor: 640 / 1000 m", SurfaceText.scaleLine(QualityStats(finalM = 640.0), null, "-", Lang.TR))
+        assertEquals("Şkala formalaşır: 1200 / 1000 m", SurfaceText.scaleLine(stats, QualityScale.Ends(1.0, 1.2, 1200.0), "-", Lang.AZ))
+    }
+
+    @Test fun sectionLines() {
+        assertEquals("15–40 m · ← · 7,3", SurfaceText.sectionTitle(15.0, 40.0, 1, 7.25))
+        assertEquals("0–5 m · → · —", SurfaceText.sectionTitle(0.0, 5.0, 0, null))
+        assertEquals("RMS 0.420 m/s² · 18 km/sa · darbe 3.5 m/s² · komşudan 2", SurfaceText.sectionSubtitle(.42, 18.2, 3.5, 2, Lang.TR))
+        assertTrue(SurfaceText.qualityCounts(QualityStats(500.0, 30.0, 1), Lang.TR).contains("ölçülemeyen şerit: 1"))
+    }
 }

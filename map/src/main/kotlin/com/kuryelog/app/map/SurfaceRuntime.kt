@@ -81,10 +81,6 @@ class SurfaceRuntime internal constructor(
     /** S48-6 kısım özetleri (5 m hücrelerden kesinleşmiş kısımlar; kitap ya da graf değişince). */
     val summaries: StateFlow<List<SurfaceSummary>> get() = summariesFlow
 
-    /** Etiket: "smooth" (bilinen düzgün yüzey) / "rough" (bilinen bozuk yüzey) / null — kontrollü kalibrasyon; normal sürüşler referansı değiştirmez. */
-    @Volatile var calibrationLabel: String? = null
-        private set
-
     @Volatile private var day: String? = null
     @Volatile private var lastConfig: SurfaceFeedConfig? = null
 
@@ -174,7 +170,7 @@ class SurfaceRuntime internal constructor(
         val d = currentDay()
         val dayId = d?.startedAtMs?.let { "yolgo-$it" }
         if (dayId != day) {
-            day = dayId; calibrationLabel = null
+            day = dayId
             processor.pause(dayId != null && prefs.getString(PAUSED_DAY) == dayId)
         }
         val navState = nav.state.value
@@ -187,7 +183,7 @@ class SurfaceRuntime internal constructor(
             runCatching { store.saveProfile(profile) }
         }
         if (!book.matches(profile.id)) switchBook(profile.id)
-        val config = SurfaceFeedConfig(day = dayId, leg = leg, eligible = leg != null, paused = processor.gate.manualPaused, calibrationLabel = calibrationLabel, profile = profile)
+        val config = SurfaceFeedConfig(day = dayId, leg = leg, eligible = leg != null, paused = processor.gate.manualPaused, calibrationLabel = null, profile = profile)
         if (config != lastConfig) {
             lastConfig = config
             feed.configure(config)
@@ -241,10 +237,10 @@ class SurfaceRuntime internal constructor(
         evaluate()
     }
 
-    /** Kontrollü kalibrasyon etiketi: "smooth", "rough" ya da null (kapalı). */
-    fun setCalibrationLabel(label: String?) {
-        calibrationLabel = label?.takeIf { it == "smooth" || it == "rough" }
-        evaluate()
+    /** "Bu sokağı yeniden ölç" (S48-6): `name:<ad>` / `way:<id>` sokağının kısımları silinir; arka planda. */
+    fun resetStreet(streetKey: String) {
+        val b = book
+        io.execute { runCatching { b.resetStreet(streetKey) } }
     }
 
     /** Montaj yönü: telefon sabit gidonda ve scooter dururken son güvenilir yönelim (dünya "yukarı" vektörü); koşul sağlanmıyorsa null. */

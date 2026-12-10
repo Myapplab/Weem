@@ -62,4 +62,11 @@ enum class SurfaceUiText(override val tr: String, override val az: String) : Bil
     NEW_PROFILE_TITLE("Yeni ölçüm profili", "Yeni ölçmə profili"),
     NEW_PROFILE_HINT("Telefon modeli · montaj yeri", "Telefon modeli · montaj yeri"),
     CREATE("Oluştur", "Yarat"),
+    RESET_STREET("Bu sokağı yeniden ölç", "Bu küçəni yenidən ölç"),
+    RESET_STREET_CONFIRM(
+        "Bu sokağın kesinleşmiş ve bekleyen bütün ölçümleri silinir; sokak üç geçişte yeniden ölçülür.",
+        "Bu küçənin dəqiqləşmiş və gözləyən bütün ölçmələri silinir; küçə üç keçiddə yenidən ölçülür.",
+    ),
+    RESET("Sıfırla", "Yenidən başlat"),
+    QUALITY_TITLE("Yol kalitesi (5 m)", "Yol keyfiyyəti (5 m)"),
 }
