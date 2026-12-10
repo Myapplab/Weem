@@ -170,6 +170,7 @@ object DatasetPack {
             .put("scooterCoverageMs", covered).put("shiftDurationMs", shiftMs).put("coverageAsOfMs", nowMs)
             .put("scooter_id", scooterIds.singleOrNull() ?: JSONObject.NULL).put("scooter_id_source", if (scooterIds.size == 1) "rawstats" else "unavailable_or_multiple")
             .put("shifts", shifts).put("missingManual", JSONArray(REQUIRED_MANUAL.filter { it !in manualKinds }))
+            .put("betweenRows", File(dayDir, BetweenOrders.FILE).takeIf { it.isFile }?.let { lineCount(it) } ?: 0L)
     }
 
     /** Dosya listesi + `manifest.json` + ZIP (13.7); [root] veri seti kökü (`files/TeklifVeriSeti/`), [dayDir] `<root>/<gün>_<ad>/`. Dönüş: özet + `day`, `folder`, `zip`, `collectionComplete`. */

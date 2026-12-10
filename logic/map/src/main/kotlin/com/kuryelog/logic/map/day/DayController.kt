@@ -55,6 +55,9 @@ class DayController(private val prefs: MapPrefs, private val lang: () -> Lang) {
 
     val view: DayView get() = DayView(engine.s, tracker.sinceMs, tracker.lightAt)
 
+    /** S48-11/16: eve dönüş ölçümü sürüyor ("Eve git" basıldı, eve varılmadı). */
+    val homeReturning: Boolean get() = engine.s.homeReturnAtMs != null
+
     private val road: (Double, Double) -> RoadInfo = { lat, lon -> roads(lat, lon, latestAccuracy) }
 
     fun startDay(atMs: Long, reason: String = "manual"): DayStep {
