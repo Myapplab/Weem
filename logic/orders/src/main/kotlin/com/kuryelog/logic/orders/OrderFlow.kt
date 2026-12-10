@@ -1,6 +1,7 @@
 package com.kuryelog.logic.orders
 
 import com.kuryelog.logic.capture.CaptureSink
+import com.kuryelog.logic.capture.ScreenNode
 import com.kuryelog.logic.capture.CourierObservation
 import com.kuryelog.logic.capture.CourierParser
 import com.kuryelog.logic.capture.DeliveryDetails
@@ -293,8 +294,8 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     // ------------------------------------------------------------------ CaptureSink (ORDERS.md 4.3; CAPTURE.md 7.1)
     override fun onScreen(pkg: String, texts: List<String>, actions: List<String>, at: Long, source: String,
-                          spinner: Boolean, checked: Boolean?, parsed: CourierObservation) =
-        onScreen(pkg, texts, actions, at, source, parsed.complete, spinner, parsed, checked)
+                          spinner: Boolean, checked: Boolean?, parsed: CourierObservation, nodes: List<ScreenNode>) =
+        onScreen(pkg, texts, actions, at, source, parsed.complete, spinner, parsed, checked, nodes)
     override fun onClick(pkg: String, label: String, at: Long) = click(pkg, label, at)
     override fun onNotification(pkg: String, text: String, at: Long) = notification(pkg, text, at)
     override fun onNavigation(lines: List<String>, at: Long) = navigationText(lines, at)
@@ -302,7 +303,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     /** [parsed]: the caller's own [CourierParser.parse] of this very frame (`:capture` parses it first); the parser is pure, so it is reused. */
     @Synchronized fun onScreen(pkg: String, texts: List<String>, actions: List<String>, now: Long, source: String = "accessibility", complete: Boolean = true,
-                               spinner: Boolean = false, parsed: CourierObservation? = null, checked: Boolean? = null) {
+                               spinner: Boolean = false, parsed: CourierObservation? = null, checked: Boolean? = null, nodes: List<ScreenNode> = emptyList()) {
         if (!canRecordScreen()) return
         init()
         seen[pkg] = now
