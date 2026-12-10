@@ -258,7 +258,12 @@ fun ScooterTab(lang: Lang, dark: Boolean, immersive: Boolean, onImmersive: (Bool
                         ScooterPanel.Dot.IDLE -> p.muted
                     }
                     Dot(dot.color(), Modifier.padding(top = 5.dp))
-                    Text(ScooterPanel.status(state, lang), style = WeemType.bodyS, color = p.muted.color())
+                    Column {
+                        Text(ScooterPanel.status(state, lang), style = WeemType.bodyS, color = p.muted.color())
+                        // S47 B2b (7d): harici paket 10 dk'dır okunmuyorsa neden (çıkarılmış olabilir).
+                        val quietNote = remember(tick, lang) { Scooter.packQuietNote(ctx, lang) }
+                        if (quietNote != null) Text(quietNote, style = WeemType.bodyS, color = p.warn.color())
+                    }
                 }
             }
         }
