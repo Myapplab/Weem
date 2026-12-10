@@ -190,6 +190,10 @@ class NinebotMetrics {
             return out.toString()
         }
 
+        /** Probe for the external pack on this connection: when opted in, or (WEEM, user decision 2026-12-10, S46) whenever no
+         *  board is known yet, so "Battery 2" shows without the one-time setting. Read-only either way. */
+        fun probeOnConnect(knownBoards: String?, optIn: Boolean): Boolean = optIn || parseBoards(knownBoards).isEmpty()
+
         /** Freshest value for one key within freshMs, or null. Lets the dashboard summary read candidate registers. */
         fun freshValue(values: Collection<Value>, key: String, now: Long, freshMs: Long): Double? {
             var best: Value? = null

@@ -2,6 +2,11 @@
 
 En yeni en üstte; **en çok 5 bölüm**, bölüm başına en çok 6 satır (başlık + Yapılan · Doğrulama · Açık). Yeni bölüm eklenince en alttaki silinir (eski bölümler git'te). Okurken yalnız en üst bölüm.
 
+## 2026-12-10 — S46: ikinci batarya ayarsız aranır (Claude Opus; main)
+- Yapılan: `NinebotMetrics.probeOnConnect` — `external_bms_boards` boşsa her bağlantıda harici BMS taraması (S5 aday listesi aynen); `BleLink` bunu kullanır; ayar metni "Bulunana kadar her bağlantıda aranır".
+- Doğrulama: `logic:scooter` yeşil (Windows'a özgü eski `ScooterContractTest` kırmızısı hariç), yeni `probesEveryConnectionUntilPackKnown`; Android derlemesi CI'da; **telefonda denenmedi**.
+- Açık: harici paket takılı değilken her bağlantıda tarama (~31 kart × 2 zaman aşımı) normal okumaları biraz yavaşlatabilir; sahada bakılacak.
+
 ## 2026-11-28 — S45c: G3 ekranında WEEM navigasyonu + rota açma (Claude Opus; dal `claude/g3-display`, APK `weem-build-24`)
 - Yapılan: `G3Display`/`G3Guide` (kart 0x23 cmd 0x71; dönüş kodları ekran testi videosundan), `RouteMeasure` sıradaki dönüş + kalan süre, `RouteProgress.guide` (iyi fix yokken plan), `G3NavBridge`; Tanı'da "G3 ekran testi"; `Planner.computeNearRoad` (60 m'de yol yoksa 250 m içindeki en yakın yoldan).
 - Doğrulama: logic scooter/map yeşil (Windows'a özgü eski kırmızılar hariç); CI APK #24 yeşil; **Pixel + G3'te**: ekran testi okları, bina içinde rota açıldı ve G3'te ok/mesafe göründü.
@@ -21,8 +26,3 @@ En yeni en üstte; **en çok 5 bölüm**, bölüm başına en çok 6 satır (ba�
 - Yapılan: MapLibre kaydırma eşiği = dokunma payı × 1,5 (dokunuş kaydırma da sayılıp takip/otomatik zoom kapanıyordu → "zoom yok, yaklaşınca yakınlaşmıyor"); `MapTab` tek ağaç (yüzey taşınmaz, GL yeniden kurulmaz) + `AnimatedVisibility`; `FollowCamera` yumuşak takip, sığdırma 650 ms; `ApproachZoom` üst 18. `HomeWatchService` (5105, MIN) + `HomeWatchPlan` boş pencere beklemesi, `startBlocked`'ta GPS yok. `DialShare`/`DialNumber`/`DialNotice` (S5 istisnası, ayar `dial_share`). `rememberMapData` iptal.
 - Doğrulama: `logic` core/map/capture/link/app/orders yeşil, Android derlemesi yerelde yeşil; lint (app, map, core, capture, link) yerelde yeşil; Robolectric yerelde Maven 429, CI #27 (test + lint + Robolectric) yeşil. Telefonda denenmedi.
 - Açık: rota motoru değişmedi (kullanıcıdan örnek); numara yalnız Provider → Receiver (Receiver ekran okumaz); `StreamNet.listen` bind hatası (S43'ten).
-
-## 2026-10-28 — S43: A10.7 ön denetim (Claude Opus; PR #26, APK `weem-build-17`)
-- Yapılan: `/code-review high` (app, map, scooter, link, capture, orders, core, remote) → 9 düzeltme: `LinkService` `on` bayrağı (STICKY), `StreamNet` kabul çökmesi, `ScooterService` canlı FGS reddi, `LinkRuntime` UDP yeniden açma, `TheftRuntime` PIN tuzsuz, `ScooterShiftLink` 4902, `WatchService.onFailure` guarded, `OrdersHost` rozet 30 sn; `TheftGuard.sirenOn` + test. `MapScreen` poi seçimi `produceState`+Default. `apk.yml` elle: `weem-<sürüm>-build-N.apk`.
-- Doğrulama: `logic:link` yeşil (197); Android derlemesi yerelde Maven Central 429 → yalnız CI. Telefonda denenmedi.
-- Açık: `StreamNet.listen` bind hatası `HostMachine`'e bildirilmiyor; regresyon testleri Android düzeltmeleri için yok (Robolectric servis testi yazılabilir); `weem-build-16` hiç indirilmemişti (indirme sayısı 0), neden bilinmiyor.

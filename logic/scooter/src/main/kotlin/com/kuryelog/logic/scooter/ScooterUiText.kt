@@ -177,7 +177,7 @@ enum class ScooterUiText(override val tr: String, override val az: String) : Bil
     INFO("Bağlantı bilgisi", "Bağlantı məlumatı"),
     INFO_SUB("Eşleştirme, güç hesabı, GPS ve pil", "Cütləşmə, güc hesabı, GPS və batareya"),
     PROBE("Harici batarya taraması", "Xarici batareya axtarışı"),
-    PROBE_ONCE("Bir kerelik, salt-okunur arama", "Birdəfəlik, yalnız oxuyan axtarış"),
+    PROBE_ONCE("Bulunana kadar her bağlantıda aranır (salt okuma)", "Tapılana qədər hər qoşulmada axtarılır (yalnız oxuma)"),
     PROBE_FOUND("Bulunan kart: %s • her kayıtta okunur", "Tapılan kart: %s • hər qeyddə oxunur"),
     KEY("Gelişmiş bağlantı anahtarı", "Qabaqcıl bağlantı açarı"),
     KEY_SUB("Kendi scooter'ının 16 bayt anahtarı", "Öz skuterinin 16 baytlıq açarı"),

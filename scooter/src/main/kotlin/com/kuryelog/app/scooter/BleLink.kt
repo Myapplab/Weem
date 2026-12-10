@@ -373,10 +373,11 @@ class BleLink(private val context: Context, private val handler: Handler, privat
         session = s
         g3Guide.reset()
         key?.fill(0)
-        // External pack ("Battery 2"): boards found by an earlier probe are read every connection; the opt-in probe runs once.
+        // External pack ("Battery 2"): boards found by an earlier probe are read every connection; while none is known, every
+        // connection probes (S46), otherwise only the opt-in rescan does.
         val prefs = LoggerPreferences.get(context)
         val knownBoards = prefs.getString("external_bms_boards", "") ?: ""
-        val probe = prefs.getBoolean("battery_probe", false)
+        val probe = NinebotMetrics.probeOnConnect(knownBoards, prefs.getBoolean("battery_probe", false))
         sink.event("battery_config", json("probe", probe, "known_boards", knownBoards))
         s.batteryBoards(NinebotMetrics.parseBoards(knownBoards), if (probe) NinebotMetrics.EXTERNAL_BMS_CANDIDATES else IntArray(0))
         updatePriority()

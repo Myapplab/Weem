@@ -1,6 +1,7 @@
 # Değişiklik günlüğü
 
 ## Unreleased
+- İkinci batarya (S46; cihazda denenmedi): harici batarya artık ayarı açmadan da aranır — kartı bulunana kadar her scooter bağlantısında salt okuma taraması yapılır, bulununca yüzdesi her zaman gösterilir.
 - G3 ekranında navigasyon (S45; sürüşte denenmedi): WEEM rotasının oku, dönüşe kalan mesafe, kalan km/süre ve sokak adı scooter ekranında (Scooter ayarları → Panel → "G3 ekranında navigasyon"); Tanı'da "G3 ekran testi". Rota açma: konum bina içinde/avluda yoldan 60 m'den uzaksa "yakında sürülebilir yol yok" yerine rota en yakın yoldan açılır.
 - Scooter eşleştirme (S45; cihazda denenmedi): "G3 ile eşleştir" güncel G3'te yeniden çalışır (scooter artık 32 baytlık eşleştirme bekliyor, eşleşme "onay bekleniyor"da takılı kalıyordu).
 - Telefon geri bildirimi 5 (S44; cihazda denenmedi): haritaya tek dokunuş paneller gizler/gösterir (dokunuştaki küçük kayma elle kaydırma sayılıyor, takip ve otomatik zoom kapanıyordu); paneller solarak gider ve gelir, harita kip değişince yeniden kurulmaz (takılma azalır); konuma dönüş, yeni rotanın sığdırması ve varış odağı kayarak (sıçramadan); hedefe yaklaşırken harita daha çok yakınlaşır; evden çıkınca otomatik vardiya telefon cepteyken de başlar (vardiya dışında ev izlenirken sessiz "Otomatik vardiya hazır" bildirimi); 2 telefon modunda iş telefonunda arama uygulaması numarayla açılınca numara öteki telefonda panoya kopyalanır ve "aramak için dokun" bildirimi çıkar (2 telefon modu → "Aranan numarayı öteki telefona kopyala").

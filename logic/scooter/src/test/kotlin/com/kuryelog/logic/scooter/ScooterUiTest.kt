@@ -288,7 +288,7 @@ class ScooterUiTest {
 
     @Test fun settingSubtitles() {
         assertEquals("Güç, Bu sürüş enerji, Batarya, Ortalama hız", ScooterSettings.fieldsLabel(PanelField.DEFAULT, Lang.TR))
-        assertEquals("Bir kerelik, salt-okunur arama", ScooterSettings.probeLabel("", Lang.TR))
+        assertEquals("Bulunana kadar her bağlantıda aranır (salt okuma)", ScooterSettings.probeLabel("", Lang.TR))
         assertEquals("Bulunan kart: 06 • her kayıtta okunur", ScooterSettings.probeLabel("06", Lang.TR))
         assertEquals(ScooterUiText.FLOATING_NEEDS.tr, ScooterSettings.floatingLabel(false, Lang.TR))
         assertEquals("MAX G3", ScooterSettings.selectedTitle("MAX G3 • AA:BB • -60 dBm", Lang.TR))

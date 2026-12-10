@@ -248,4 +248,13 @@ class BatteryProbeTest : NinebotSuite() {
         val internalCentiW: Long = Math.round(50.96 * -0.22 * 100)
         val totalCentiW: Long = Math.round((50.96 * -0.22 + 43.70 * -5.70) * 100)
     }
+
+    /** S46 (2026-12-10): "Battery 2" must show without the opt-in setting, so every connection probes until a board is known. */
+    @Test fun probesEveryConnectionUntilPackKnown() {
+        assertEquals(true, NinebotMetrics.probeOnConnect("", false))
+        assertEquals(true, NinebotMetrics.probeOnConnect(null, false))
+        assertEquals(true, NinebotMetrics.probeOnConnect("07,16", false)) // only reserved boards: nothing known
+        assertEquals(false, NinebotMetrics.probeOnConnect("06", false))
+        assertEquals(true, NinebotMetrics.probeOnConnect("06", true)) // manual rescan still works
+    }
 }
