@@ -41,6 +41,7 @@ enum class MapText(override val tr: String, override val az: String) : Bilingual
     END_ASK("Günü bitir?", "Günü tamamlamaq istəyirsən?"),
     END_CONFIRM("Bitir", "Tamamla"),
     END_TEXT("Kayıt durur ve günün istatistiği açılır.", "Günün qeydi tamamlanır və statistika açılır."),
+    LIGHT_WAITING("Trafik ışığında bekliyorsun", "İşıqforda gözləyirsən"),
     HOME("Eve dön", "Evə qayıt"),
     HOME_ASK("Evine rota çizilsin mi? Aktif gün devam eder.", "Evə marşrut çəkilsin? Aktiv gün davam edir."),
     HOME_MISSING("Ev konumu ayarlanmamış — Daha fazla → Ev konumu", "Ev məkanı təyin edilməyib — Daha çox → Ev məkanı"),

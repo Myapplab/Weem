@@ -42,6 +42,29 @@ class LightTrackerTest {
     }
 
     @Test
+    fun `sayaç bilinen ışıkta 3 sn dolunca başlar, ışık yeri verilir, hareketle sıfırlanır`() {
+        val t = LightTracker()
+        for (s in 0..2) t.feed(fix(s), known)
+        assertNull(t.sinceMs)
+        assertNull(t.lightAt)
+        t.feed(fix(3), known)
+        assertEquals(start, t.sinceMs)
+        assertNotNull(t.lightAt)
+        t.feed(fix(4, speed = 3.0), known)
+        t.feed(fix(5, speed = 3.0), known)
+        assertNull(t.sinceMs)
+        assertNull(t.lightAt)
+    }
+
+    @Test
+    fun `aday kavşakta sayaç ve ışık yeri yok`() {
+        val t = LightTracker()
+        for (s in 0..15) t.feed(fix(s), candidate)
+        assertNull(t.sinceMs)
+        assertNull(t.lightAt)
+    }
+
+    @Test
     fun `GPS kesintisi ya da restoran durması ışık beklemesine eklenmez`() {
         val t = LightTracker()
         t.feed(fix(0), known)

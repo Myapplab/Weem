@@ -80,11 +80,25 @@ object MarkerBitmaps {
         }
     }
 
+    /**
+     * S48-7 ışık bekleme işareti: koyu zemin, turuncu halka ve üç ışık noktası; [scale] nabız ölçeği ([LightWaitPulse]). Turuncu `MapPalette.orange`.
+     */
+    fun lightWait(density: Float, scale: Float, dark: Boolean): Bitmap = draw(density) { c ->
+        val orange = MapPalette.of(dark).orange
+        val r = 10f * scale
+        c.drawCircle(SIZE / 2, SIZE / 2, r + 4f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = orange; alpha = 70 })
+        c.drawCircle(SIZE / 2, SIZE / 2, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1B1B1B.toInt() })
+        c.drawCircle(SIZE / 2, SIZE / 2, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = orange; style = Paint.Style.STROKE; strokeWidth = 2.5f * scale })
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = orange }
+        for (dy in listOf(-3.6f, 0f, 3.6f)) c.drawCircle(SIZE / 2, SIZE / 2 + dy * scale, 1.5f * scale, dot)
+    }
+
     /** İki yüzeyin ortak bit eşlem anahtarı ve çizimi. */
     fun key(mk: MapMarker, dark: Boolean): String = when (mk.kind) {
         MarkerKind.REACHED -> "reached-$dark"
         MarkerKind.STOP_FIRST -> "stop1-${mk.label}-$dark"
         MarkerKind.STOP -> "stop-${mk.label}-$dark"
+        MarkerKind.LIGHT_WAIT -> "light_wait-${mk.label}-$dark"
         else -> "${mk.kind.name.lowercase()}-$dark"
     }
 
@@ -92,6 +106,7 @@ object MarkerBitmaps {
         MarkerKind.REACHED -> reached(density, dark)
         MarkerKind.STOP_FIRST -> stop(density, mk.label, true, dark)
         MarkerKind.STOP -> stop(density, mk.label, false, dark)
+        MarkerKind.LIGHT_WAIT -> lightWait(density, LightWaitPulse.scale(mk.label.toIntOrNull() ?: 1), dark)
         else -> poi(density, mk.kind, dark)
     }
 
