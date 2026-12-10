@@ -33,6 +33,7 @@ object Economics {
     @Volatile private var instance: EconomicsObserver? = null
     @Volatile private var book: OfferScoreBook? = null
     @Volatile private var waits: RestaurantWaitBook? = null
+    @Volatile private var heatStore: EarningsHeatStore? = null
 
     /** Süreçteki tek ekonomi gözlemcisi (ilk çağrıda kurulur). */
     fun observer(ctx: Context): EconomicsObserver = instance ?: synchronized(this) {
