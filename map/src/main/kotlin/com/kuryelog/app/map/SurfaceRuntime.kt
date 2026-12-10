@@ -7,7 +7,6 @@ import com.kuryelog.logic.map.day.DayState
 import com.kuryelog.logic.map.nav.NavController
 import com.kuryelog.logic.map.calibration.RoadCalibrationRecord
 import com.kuryelog.logic.map.nav.SurfaceInputs
-import com.kuryelog.logic.map.roads.StreetScores
 import com.kuryelog.logic.map.graph.RoadGraph
 import com.kuryelog.logic.map.surface.QualityBook
 import com.kuryelog.logic.map.surface.QualityGate
@@ -148,6 +147,9 @@ class SurfaceRuntime internal constructor(
         val pieces = summariesFlow.value
         return if (pieces.isEmpty()) SurfaceInputs.NONE else SurfaceInputs(pieces)
     }
+
+    /** Sokak adları: kitaptaki şerit adları (graf yüklenmeden de) üstüne yol bilgisinin adları. */
+    fun streetNames(): Map<Long, String> = HashMap(book.names()).also { it.putAll(names().filterValues { v -> v.isNotEmpty() }) }
 
     /** Kısım özetlerini arka planda yeniden kurar (kitap önbellekli; graf yoksa boş). */
     private fun refreshSummaries() {

@@ -255,13 +255,16 @@ private fun LiveMap(
             MapLine("bike-${l.edge}", graph.geometry(l.edge).map { GeoPoint(it.lat, it.lon) }, (0xD9 shl 24) or l.rgb, l.width.toFloat(), if (l.dashed) LinePattern.DASH else LinePattern.SOLID, -1)
         }
     }
-    // Y13 (A10.4b) "Haritada yüzey renkleri": yalnız ölçülmüş 50 m kesimler; kesin olanlar düz, diğerleri kesikli.
+    // Y13 (A10.4b) "Haritada yüzey renkleri": S48-6'dan beri kesinleşmiş 5 m hücre kısımları (geçerli ölçekte düz); geçersiz ölçek çizilmez.
     // Yalnız katman açıkken dinlenir (ölçüm her kesimde yayınlar; kapalıyken harita sekmesi boşa yeniden oluşmasın).
+    // Kısım sayısı binleri bulabilir: çizgi hesabı ana iş parçacığında değil; yeni hesap gelene dek önceki çizgiler kalır.
     val surfacePieces = if (settings.showQualityLayer) runtime.surface.summaries.collectAsState().value else emptyList()
-    val surfaceLines = remember(graph, surfacePieces, settings.showQualityLayer) {
-        if (graph == null) emptyList()
-        else SurfaceLayerRules.lines(graph, surfacePieces, settings.showQualityLayer).map { l ->
-            MapLine("surface-${l.key}", l.points, ((l.alpha * 255).toInt() shl 24) or l.rgb, l.width.toFloat(), if (l.dashed) LinePattern.DASH else LinePattern.SOLID, -1)
+    val surfaceLines by produceState(emptyList<MapLine>(), graph, surfacePieces, settings.showQualityLayer) {
+        value = withContext(Dispatchers.Default) {
+            if (graph == null) emptyList()
+            else SurfaceLayerRules.lines(graph, surfacePieces, settings.showQualityLayer).map { l ->
+                MapLine("surface-${l.key}", l.points, ((l.alpha * 255).toInt() shl 24) or l.rgb, l.width.toFloat(), if (l.dashed) LinePattern.DASH else LinePattern.SOLID, -1)
+            }
         }
     }
     // Yer ve ışık işaretleri (MAP.md 5.3): düzeltilmiş yerler + ışık işaretleri, yakınlığa ve görünür kutuya (S38: 1,6 kat payla) göre süzülür.

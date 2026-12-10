@@ -80,7 +80,7 @@ import org.json.JSONObject
 /** Ölçülmüş parçalar, kalibrasyon kayıtları ve yol adları: ekranların ortak verisi (parçalar değişince yeniden okunur). */
 internal class SurfaceData(val summaries: List<SurfaceSummary>, val records: List<RoadCalibrationRecord>, val names: Map<Long, String>) {
     val references = ProfileReferences(records)
-    fun streets(): List<Street> = StreetScores.buildStreets(summaries, references::score) { names[it] }
+    fun streets(): List<Street> = StreetScores.buildStreets(summaries, StreetScores.relativeScorer) { names[it] }
     fun nameOf(way: Long, lang: Lang) = names[way]?.takeIf { it.isNotEmpty() } ?: SurfaceUiText.UNNAMED_ROAD.get(lang)
 }
 
@@ -92,7 +92,7 @@ internal fun rememberSurfaceData(): SurfaceData {
     val road by NavRuntime.get(ctx).roads.book.states.collectAsState()
     val calibration by RoadCalibrationService.state.collectAsState()
     val records by produceState(emptyList<RoadCalibrationRecord>(), calibration.phase, pieces.size) { value = withContext(Dispatchers.IO) { rt.calibrationRecords() } }
-    return remember(pieces, records, road.k.names.size) { SurfaceData(pieces, records, HashMap(road.k.names)) }
+    return remember(pieces, records, road.k.names.size) { SurfaceData(pieces, records, rt.streetNames()) }
 }
 
 @Composable

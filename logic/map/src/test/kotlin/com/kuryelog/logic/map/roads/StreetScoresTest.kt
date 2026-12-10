@@ -48,19 +48,25 @@ class StreetScoresTest {
         assertEquals(StreetScore.worseThan(4), split.score)
     }
 
-    @Test fun fewerThanThreePiecesOr200mIsTooFewMeasurements() {
+    // Bilerek değişti (S48-6, kullanıcı kararı S48b): eşik 3 parça / 200 m → 1 kısım / 50 m (kısımlar 3 geçişte kesinleşmiş 5 m hücreler).
+    @Test fun underFiftyMetersIsTooFewMeasurements() {
         fun scoreOf(pieces: List<SurfaceSummary>) = streets(pieces.map { it to v(6.0) }).single().score
-        assertNull(scoreOf(listOf(piece(1, 0), piece(1, 1), piece(1, 2)))) // 150 m
-        assertNull(scoreOf(listOf(piece(1, 0, length = 100.0), piece(1, 2, length = 100.0)))) // 2 parça
-        assertEquals(6.0, scoreOf((0 until 4).map { piece(1, it) })!!.value!!, 0.0) // 4 × 50 = 200 m
-        // İki yönde ölçülen aynı parça bir kez sayılır: 2 parça × 2 yön = 100 m.
-        assertNull(scoreOf(listOf(0, 1).flatMap { d -> listOf(0, 1).map { i -> piece(1, i, direction = d) } }))
-        // Kısa son parça gerçek uzunluğuyla sayılır.
-        assertNull(scoreOf(listOf(piece(1, 0), piece(1, 1), piece(1, 2), piece(1, 3, length = 40.0))))
+        assertNull(scoreOf(listOf(piece(1, 0, length = 40.0)))) // 40 m
+        assertEquals(6.0, scoreOf(listOf(piece(1, 0)))!!.value!!, 0.0) // tek kısım, 50 m
+        // İki yönde ölçülen aynı parça bir kez sayılır: 2 parça × 2 yön × 20 m = 40 m.
+        assertNull(scoreOf(listOf(0, 1).flatMap { d -> listOf(0, 1).map { i -> piece(1, i, direction = d, length = 20.0) } }))
+        // Kısa son parça gerçek uzunluğuyla sayılır: 30 + 15 m.
+        assertNull(scoreOf(listOf(piece(1, 0, length = 30.0), piece(1, 1, length = 15.0))))
+    }
+
+    @Test fun relativeScorerMapsScoreToOneToTenAndSkipsInvalidScale() {
+        assertEquals(10.0, StreetScores.relativeScorer(piece(1, 0).let { SurfaceSummary.fromJson(it.toJson().put("score", 100.0).put("confidence", 1.0)) })!!.value!!, 1e-9)
+        assertEquals(1.0, StreetScores.relativeScorer(SurfaceSummary.fromJson(piece(1, 0).toJson().put("score", 0.0).put("confidence", 1.0)))!!.value!!, 1e-9)
+        assertNull(StreetScores.relativeScorer(SurfaceSummary.fromJson(piece(1, 0).toJson().put("confidence", 0.0))))
     }
 
     @Test fun unscoredPiecesDoNotCountAndNoScoreMeansTooFew() {
-        val s = streets((0 until 6).map { piece(1, it) to (if (it < 2) v(7.0) else null) }).single()
+        val s = streets((0 until 6).map { piece(1, it, length = 20.0) to (if (it < 2) v(7.0) else null) }).single() // 2 × 20 m < 50 m
         assertNull(s.score); assertEquals(6, s.pieces.size); assertEquals(2, s.scoredPieces)
         assertEquals("ölçüm az", label(s.score, Lang.TR)); assertEquals("ölçmə az", label(s.score, Lang.AZ))
     }
@@ -84,7 +90,7 @@ class StreetScoresTest {
     @Test fun orderIsWorstToBestTooFewLast() {
         val all = streets(
             (0 until 4).map { piece(1, it) to v(6.0) } + (0 until 4).map { piece(2, it) to StreetScore.worseThan(6) } + (0 until 4).map { piece(3, it) to StreetScore.betterThan(7) } +
-                listOf(piece(4, 0) to v(1.0)) + (0 until 4).map { piece(5, it) to v(2.5) },
+                listOf(piece(4, 0, length = 40.0) to v(1.0)) + (0 until 4).map { piece(5, it) to v(2.5) },
             mapOf(1L to "A", 2L to "B", 3L to "C", 4L to "D", 5L to "E"))
         assertEquals(listOf("E", "B", "A", "C", "D"), all.map { it.name })
     }
@@ -103,7 +109,7 @@ class StreetScoresTest {
         val all = streets(
             (0 until 4).map { piece(1, it) to v(1.0) } + (0 until 4).map { piece(2, it) to v(10.0) } + (0 until 4).map { piece(3, it) to v(5.5) } +
                 (0 until 4).map { piece(4, it) to StreetScore.betterThan(7) } + (0 until 4).map { piece(5, it) to StreetScore.worseThan(5) } +
-                (0 until 2).map { piece(6, it) to v(9.0) } +
+                listOf(piece(6, 0, length = 40.0) to v(9.0)) +
                 // Puanlı sokağın puansız parçası da sokağın puanını alır.
                 (0 until 4).map { piece(7, it) to v(8.0) } + listOf(piece(7, 9) to null))
         val q = StreetScores.routeQuality(all)
