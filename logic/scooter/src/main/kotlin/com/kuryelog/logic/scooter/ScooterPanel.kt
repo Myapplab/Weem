@@ -13,6 +13,9 @@ object ScooterPanel {
     /** Kare bundan eskiyse "VERİ BEKLENİYOR" (NB `DashboardView.STALE_MS`); değerler ara değerlenmez. */
     const val STALE_MS = 5_000L
 
+    /** Harici paketin yüzdesi bu kadar okunmuyorsa Scooter sekmesinde neden notu çıkar (S47 B2b). */
+    const val PACK_QUIET_NOTE_MS = 600_000L
+
     /** Kalp atışı: bayatlık, çubuk ve sayaç saniyede bir. */
     const val HEARTBEAT_MS = 1_000L
 
@@ -65,6 +68,16 @@ object ScooterPanel {
         s.extBatteryPct != null -> T.PACK_VISIBLE.get(lang).format(Math.round(s.extBatteryPct).toString())
         s.externalBoards.isEmpty() -> T.PACK_NONE.get(lang)
         else -> T.PACK_WAITING.get(lang)
+    }
+
+    /**
+     * S47 B2b (Bulgu 7d): kart biliniyor, bağlantı sürüyor ve harici paketin yüzdesi [PACK_QUIET_NOTE_MS]'dir okunmuyorsa kısa not
+     * (paket çıkarılmış olabilir; enerji ölçülmüyor). [quietSinceMs] = yüzdenin okunmaya başlamadığı/kesildiği an (bağlantı yoksa null);
+     * [nowMs] aynı saatten. Aksi halde null.
+     */
+    fun packQuietNote(knownBoards: String, extFresh: Boolean, quietSinceMs: Long?, nowMs: Long, lang: Lang): String? {
+        if (knownBoards.isEmpty() || extFresh || quietSinceMs == null) return null
+        return if (nowMs - quietSinceMs >= PACK_QUIET_NOTE_MS) T.PACK_QUIET_NOTE.get(lang) else null
     }
 
     fun dot(s: State): Dot = when {

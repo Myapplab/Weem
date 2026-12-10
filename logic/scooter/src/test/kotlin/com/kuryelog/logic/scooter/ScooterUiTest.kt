@@ -84,6 +84,41 @@ class ScooterUiTest {
         assertEquals("Canlı panel • qeyd yoxdur • skuter qoşulub • ikinci batareya tapılmadı", ScooterPanel.status(live.copy(linked = true), Lang.AZ))
     }
 
+    // ---- S47 B2b (7d): harici paket okunmuyor notu ----
+
+    @Test fun packQuietNoteAppearsAtTenMinutesNotBefore() {
+        val since = 1_000_000L
+        val ten = ScooterPanel.PACK_QUIET_NOTE_MS
+        assertEquals(600_000L, ten)
+        assertNull(ScooterPanel.packQuietNote("06", false, since, since + ten - 1_000, Lang.TR)) // 9 dk 59 sn: yok
+        assertNotNull(ScooterPanel.packQuietNote("06", false, since, since + ten, Lang.TR)) // 10 dk: var
+        assertNotNull(ScooterPanel.packQuietNote("06", false, since, since + ten + 60_000, Lang.TR))
+    }
+
+    @Test fun packQuietNoteNeedsAKnownCardALinkAndAMissingPercent() {
+        val now = 5_000_000L
+        val long = now - ScooterPanel.PACK_QUIET_NOTE_MS - 1
+        assertNull(ScooterPanel.packQuietNote("", false, long, now, Lang.TR)) // kart yokken yok
+        assertNull(ScooterPanel.packQuietNote("06", false, null, now, Lang.TR)) // bağlantı yokken yok
+        assertNull(ScooterPanel.packQuietNote("06", true, long, now, Lang.TR)) // yüzde taze ise yok
+        assertNotNull(ScooterPanel.packQuietNote("06", false, long, now, Lang.TR))
+    }
+
+    @Test fun packQuietNoteTextsAreBilingual() {
+        val now = 5_000_000L
+        val since = now - ScooterPanel.PACK_QUIET_NOTE_MS
+        assertEquals("İkinci batarya okunmuyor · enerji ölçülmüyor. Çıkardıysan Ayarlar'dan unut", ScooterPanel.packQuietNote("06", false, since, now, Lang.TR))
+        assertEquals("İkinci batareya oxunmur · enerji ölçülmür. Çıxarmısansa Ayarlardan unut", ScooterPanel.packQuietNote("06", false, since, now, Lang.AZ))
+    }
+
+    @Test fun forgetRowTextsAreBilingual() {
+        assertEquals("İkinci bataryayı unut", ScooterUiText.FORGET.tr)
+        assertEquals("İkinci batareyanı unut", ScooterUiText.FORGET.az)
+        assertEquals("Çıkardıysan dokun; takınca kendiliğinden yeniden bulunur", ScooterUiText.FORGET_SUB.tr)
+        assertEquals("Çıxarmısansa toxun; taxanda özü yenidən tapılacaq", ScooterUiText.FORGET_SUB.az)
+        for (t in listOf(ScooterUiText.FORGET_TITLE, ScooterUiText.FORGET_TEXT, ScooterUiText.FORGET_GO)) assertTrue(t.name, t.tr.isNotBlank() && t.az.isNotBlank())
+    }
+
     @Test fun dotColourOrder() {
         assertEquals(ScooterPanel.Dot.IDLE, ScooterPanel.dot(idle))
         assertEquals(ScooterPanel.Dot.ACTIVE, ScooterPanel.dot(idle.copy(active = true)))
