@@ -26,8 +26,3 @@ En yeni en üstte; **en çok 5 bölüm**, bölüm başına en çok 6 satır (ba�
 - Yapılan: Segway verisi temizlenip yeniden eşleşirken HCI kaydı alındı ve tamamen çözüldü (SET_PWD 32 bayt, AUTH anahtarı ilk 16 bayt). Resmî navigasyon = kart `0x23` cmd `0x71` (başlat, mesafe, sokak adı); görüntü komutu yok → canlı harita stok yazılımda yok. Ayrıntı `BEKLEYEN_OZELLIKLER.md` N10, karar `WEEM_PLANI.md` S45.
 - Doğrulama: yalnız kayıt çözümü (MAC'ler geçti); WEEM'den scooter'a hiçbir şey gönderilmedi, kod değişmedi.
 - Açık: dönüş kodları ve güncelleme sıklığı bilinmiyor (kayıt 43 sn); Segway yeniden eşleştiği için WEEM'in G3 anahtarı geçersiz olabilir. Kullanıcı şimdilik ek kayıt istemedi.
-
-## 2026-11-05 — S44: telefon geri bildirimi 5 (Claude Opus; PR #27 CI yeşil, `main` `23d4978`, APK `weem-build-18`)
-- Yapılan: MapLibre kaydırma eşiği = dokunma payı × 1,5 (dokunuş kaydırma da sayılıp takip/otomatik zoom kapanıyordu → "zoom yok, yaklaşınca yakınlaşmıyor"); `MapTab` tek ağaç (yüzey taşınmaz, GL yeniden kurulmaz) + `AnimatedVisibility`; `FollowCamera` yumuşak takip, sığdırma 650 ms; `ApproachZoom` üst 18. `HomeWatchService` (5105, MIN) + `HomeWatchPlan` boş pencere beklemesi, `startBlocked`'ta GPS yok. `DialShare`/`DialNumber`/`DialNotice` (S5 istisnası, ayar `dial_share`). `rememberMapData` iptal.
-- Doğrulama: `logic` core/map/capture/link/app/orders yeşil, Android derlemesi yerelde yeşil; lint (app, map, core, capture, link) yerelde yeşil; Robolectric yerelde Maven 429, CI #27 (test + lint + Robolectric) yeşil. Telefonda denenmedi.
-- Açık: rota motoru değişmedi (kullanıcıdan örnek); numara yalnız Provider → Receiver (Receiver ekran okumaz); `StreamNet.listen` bind hatası (S43'ten).
