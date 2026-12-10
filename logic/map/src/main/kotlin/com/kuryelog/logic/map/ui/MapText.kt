@@ -16,6 +16,7 @@ enum class MapText(override val tr: String, override val az: String) : Bilingual
     ),
     CANCEL("Vazgeç", "Ləğv et"),
     COMPLETED_ORDERS("Tamamlanan sipariş", "Tamamlanan sifariş"),
+    TIPS_TODAY("Bahşiş bugün", "Bu gün bəxşiş"),
     DATA_DOWNLOAD("İndir / güncelle", "Yüklə / yenilə"),
     DATA_EDGES("yol parçası", "yol hissəsi"),
     DATA_ELEVATION("Yükseklik: ", "Hündürlük: "),

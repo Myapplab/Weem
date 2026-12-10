@@ -32,7 +32,7 @@ object DaySnapshot {
             j.put("queuedOrders", org.json.JSONArray(s.queuedOrders.map(::order)))
             s.current?.let { j.put("current", order(it)) }
             return JSONObject().put("schemaVersion", SCHEMA).put("sentAtMs", sentAtMs).put("state", j)
-                .apply { view.lightSinceMs?.let { put("lightSinceMs", it) } }.toString()
+                .apply { view.lightSinceMs?.let { put("lightSinceMs", it) }; view.tipsAzn?.let { put("tipsAzn", it) } }.toString()
         }
         var text = build()
         while (text.length > MAX_CHARS && orders.isNotEmpty()) {
@@ -47,7 +47,7 @@ object DaySnapshot {
         val j = JSONObject(text ?: return null)
         if (j.optInt("schemaVersion") != SCHEMA) return null
         val state = DayState.fromJson(j.getJSONObject("state"))
-        DayView(state, if (j.has("lightSinceMs")) j.getLong("lightSinceMs") else null)
+        DayView(state, if (j.has("lightSinceMs")) j.getLong("lightSinceMs") else null, tipsAzn = if (j.has("tipsAzn")) j.optDouble("tipsAzn").takeIf { it.isFinite() } else null)
     }.getOrNull()
 
     /** Gün raporu iletisi: dosya adı + girintisiz rapor; sığmazsa null (gönderilmez). */

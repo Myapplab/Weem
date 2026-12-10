@@ -55,6 +55,8 @@ class WeemApplication : Application() {
         Store.guarded(this, "start") { Orders.bindWeather(WeatherRuntime.get(this).port) }
         // A10.4e: N5 menzil girdileri (batarya + eve sürüş, telefondaki harita verisiyle); `:economics` `:map`'i tanımaz.
         Store.guarded(this, "start") { Orders.bindRange(BatteryRuntime.get(this).range) }
+        // S48-13: harita gün kartındaki "Bahşiş bugün"; gün motoru siparişleri bilmez, toplamı siparişlerden alır.
+        Store.guarded(this, "start") { com.kuryelog.app.map.DayRuntime.get(this).tipsProvider = { d -> d.startedAtMs?.let { Orders.flow(this).tipsSince(it) }?.takeIf { it > 0.0 } } }
         // A6.9: gün motoru, sürüş günlüğü, gün raporu, görev ve hatırlatıcı çalışma zamanları süreçle birlikte kalkar (vardiya arka planda sürerken ekran kapalı olabilir).
         Store.guarded(this, "start") { NavRuntime.get(this) }
         // S45 (N10): WEEM rotası → G3 ekranındaki ok, mesafe ve sokak.

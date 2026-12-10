@@ -326,4 +326,55 @@ class OrderFlowTest {
         flow.dismissReminder(); flow.tick(env.clockImpl.now)
         assertNull(flow.reminder); assertEquals(notified + 1, env.notified.size)
     }
+
+    // ---- S48-13 / S48-14
+    @Test fun autoShiftAsksPocketCashOnceAndRemindsOnceAfterTenMinutes() {
+        val env = Env(tmp.newFolder())
+        val flow = OrderFlow(env).also { it.start() }
+        val start = 1_792_126_800_000L
+        env.clockImpl.now = start
+        flow.cashPendingHooks.onNewShift(start, "home_departure")
+        assertEquals(listOf(start), env.pocketAsked)
+        env.clockImpl.now = start + 9 * 60_000; flow.tick(env.clockImpl.now)
+        assertEquals(1, env.pocketAsked.size)
+        env.clockImpl.now = start + 10 * 60_000; flow.tick(env.clockImpl.now)
+        assertEquals(listOf(start, start), env.pocketAsked)
+        env.clockImpl.now = start + 20 * 60_000; flow.tick(env.clockImpl.now)
+        assertEquals(2, env.pocketAsked.size)
+    }
+
+    @Test fun answeredPocketCashCancelsTheReminder() {
+        val env = Env(tmp.newFolder())
+        val flow = OrderFlow(env).also { it.start() }
+        val start = 1_792_126_800_000L
+        env.clockImpl.now = start
+        flow.cashPendingHooks.onNewShift(start, "manual")
+        env.clockImpl.now = start + 60_000
+        assertNotNull(flow.recordPocketCash(start, 20.0, PocketCash.VIA_REPLY))
+        env.clockImpl.now = start + 11 * 60_000; flow.tick(env.clockImpl.now)
+        assertEquals(1, env.pocketAsked.size)
+    }
+
+    @Test fun shiftEndCancelsTheReminder() {
+        val env = Env(tmp.newFolder())
+        val flow = OrderFlow(env).also { it.start() }
+        val start = 1_792_126_800_000L
+        env.clockImpl.now = start
+        flow.cashPendingHooks.onNewShift(start, "manual")
+        env.clockImpl.now = start + 5 * 60_000
+        flow.cashPendingHooks.onEnd(start, env.clockImpl.now, "manual")
+        env.clockImpl.now = start + 11 * 60_000; flow.tick(env.clockImpl.now)
+        assertEquals(1, env.pocketAsked.size)
+    }
+
+    @Test fun tipsSinceSumsDeliveredTipsOfTheShift() {
+        val env = Env(tmp.newFolder())
+        val flow = OrderFlow(env).also { it.start() }
+        val t0 = 1_792_126_800_000L
+        fun trip(id: String, at: Long, tip: Double, done: Boolean) = TripRecord(id, "com.wolt.android.courier", null, at, TripPhase.FINISHED,
+            completedAt = if (done) at + 600_000 else null, tip = tip)
+        for (t in listOf(trip("a", t0 + 1_000, 2.0, true), trip("b", t0 + 2_000, 1.5, true), trip("c", t0 + 3_000, 9.0, false), trip("old", t0 - 5_000, 4.0, true)))
+            flow.core.trips[t.id] = t
+        assertEquals(3.5, flow.tipsSince(t0), 1e-9)
+    }
 }

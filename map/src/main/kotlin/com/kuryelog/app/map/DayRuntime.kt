@@ -54,6 +54,14 @@ class DayRuntime private constructor(private val app: Context) {
     private var recheck: Job? = null
     @Volatile private var events: OrderEvents = OrderEvents.NONE
 
+    /** S48-13: günün bahşişi (₼) için kaynak (siparişleri bilen telefon bağlar); null/null dönerse anlık görünümün kendi değeri kalır. */
+    @Volatile var tipsProvider: ((DayState) -> Double?)? = null
+    private fun withTips(v: DayView): DayView {
+        val p = tipsProvider ?: return v
+        val t = if (v.state.active) runCatching { v.state.startedAtMs?.let { p(v.state) } }.getOrNull() else null
+        return if (t == null) v else v.withTips(t)
+    }
+
     private val viewFlow = MutableStateFlow(controller.view)
     val view: StateFlow<DayView> get() = viewFlow
 
@@ -94,6 +102,7 @@ class DayRuntime private constructor(private val app: Context) {
     fun showRemote(view: DayView, force: Boolean = false) {
         if (!remote && !force) return
         val before = viewFlow.value.state
+        val view = withTips(view)
         viewFlow.value = view
         val s = view.state
         val events = if (s.active && s.startedAtMs == before.startedAtMs && s.delivered > before.delivered)
@@ -202,7 +211,7 @@ class DayRuntime private constructor(private val app: Context) {
 
     private fun publish(step: DayStep) {
         if (remote) return
-        viewFlow.value = step.view
+        viewFlow.value = withTips(step.view)
         if (step.events.isNotEmpty() || step.toasts.isNotEmpty()) stepFlow.tryEmit(step)
         for (l in listeners) runCatching { l(step) }
     }
