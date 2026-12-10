@@ -70,6 +70,7 @@ import com.kuryelog.logic.map.geo.GeoPoint
 import com.kuryelog.logic.map.graph.Poi
 import com.kuryelog.logic.map.input.SearchItem
 import com.kuryelog.logic.map.input.SearchView
+import com.kuryelog.logic.map.nav.HomeSuggestReason
 import com.kuryelog.logic.map.nav.NavPanelText
 import com.kuryelog.logic.map.nav.NavState
 import com.kuryelog.logic.map.nav.NavText
@@ -119,7 +120,9 @@ fun RoutePanel(nav: NavState, lang: Lang, dark: Boolean, actions: RoutePanelActi
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(WeemIcons.BatteryAlertFilled, contentDescription = null, tint = p.warn.color(), modifier = Modifier.size(20.dp))
-                    Text(NavText.HOME_SUGGEST.get(lang), color = p.warn.color(), style = WeemType.bodyM, modifier = Modifier.weight(1f).padding(horizontal = WeemSpace.s))
+                    val homeText = nav.homeSuggestPct?.takeIf { nav.homeSuggestReason == HomeSuggestReason.EXTERNAL_EMPTY }
+                        ?.let { String.format(java.util.Locale.ROOT, NavText.HOME_SUGGEST_EXT.get(lang), it) } ?: NavText.HOME_SUGGEST.get(lang)
+                    Text(homeText, color = p.warn.color(), style = WeemType.bodyM, modifier = Modifier.weight(1f).padding(horizontal = WeemSpace.s))
                     WButton(NavText.HOME_GO.get(lang), actions.goHome, kind = BtnKind.WARN_FILLED, icon = WeemIcons.Home)
                     WIconButton(WeemIcons.Close, Str.CLOSE.get(lang), actions.dismissHomeSuggest)
                 }

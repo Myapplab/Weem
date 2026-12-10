@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** S48-16: "eve dön?" bandının nedeni: [BATTERY] batarya eve yetmeyebilir (N5 / eşik), [EXTERNAL_EMPTY] harici batarya bitti ve ana ≤ %50. */
+enum class HomeSuggestReason { BATTERY, EXTERNAL_EMPTY }
+
 /**
  * Navigasyonun durumu (MAP.md 7.2, 7.16): [seq] her yeni rotada +1; [arrived] son varılan durak (kapı notu kartı, 90 sn);
  * [reached] varılan hedefin iğnesi (kart kapansa da kalır, [REACHED_KEEP_M] ötesine geçince kalkar); [pending] bekleyen yeni adres kartı;
@@ -58,6 +61,9 @@ data class NavState(
     val reached: Stop? = null,
     val homeSuggest: Boolean = false,
     val suggestion: WrongWayEvent? = null,
+    /** S48-16: "eve dön?" bandının nedeni ve (harici bitti için) ana batarya yüzdesi. */
+    val homeSuggestReason: HomeSuggestReason = HomeSuggestReason.BATTERY,
+    val homeSuggestPct: Int? = null,
 ) {
     val hasRoute: Boolean get() = plans.isNotEmpty()
 
@@ -335,7 +341,7 @@ class NavController(
             }
             if (pct >= s.lowBatteryPct) lowBatteryNotified = false
             val st = stateFlow.value
-            if (pct <= s.homeReturnPct && !st.homeSuggest && st.stops.isEmpty()) set(st.copy(homeSuggest = true))
+            if (pct <= s.homeReturnPct && !st.homeSuggest && st.stops.isEmpty()) set(st.copy(homeSuggest = true, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null))
         }
         if (replan) replan(ReplanReason.BATTERY)
     }
@@ -407,7 +413,7 @@ class NavController(
                 showToast(com.kuryelog.logic.map.ui.MapText.HOME_MISSING.get(lang()), ToastTone.WARN, ToastIcon.HOME, 6)
                 return
             }
-            set(stateFlow.value.copy(homeSuggest = false))
+            set(stateFlow.value.copy(homeSuggest = false, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null))
             shift?.startHomeReturn()
             // Eve dönüş müşteri adresini ya da sipariş adımını değiştirmez.
             val stop = Stop(home, NavText.HOME.get(lang()), restaurant = false, purpose = StopPurpose.HOME, requestedAtMs = clock.wallMs())
@@ -417,9 +423,13 @@ class NavController(
     }
 
     /** N5 (A10.4e): teklifte batarya eve yetmeyebilir → "eve dön?" kartı (zaten açıksa bir şey yapmaz). */
-    fun suggestHome() = synchronized(lock) { if (!stateFlow.value.homeSuggest) set(stateFlow.value.copy(homeSuggest = true)) }
+    fun suggestHome(reason: HomeSuggestReason = HomeSuggestReason.BATTERY, pct: Int? = null) = synchronized(lock) {
+        val st = stateFlow.value
+        // S48-16: açıkken neden (ya da yüzde) değişirse bant güncellenir.
+        if (!st.homeSuggest || st.homeSuggestReason != reason || st.homeSuggestPct != pct) set(st.copy(homeSuggest = true, homeSuggestReason = reason, homeSuggestPct = pct))
+    }
 
-    fun dismissHomeSuggest() = synchronized(lock) { set(stateFlow.value.copy(homeSuggest = false)) }
+    fun dismissHomeSuggest() = synchronized(lock) { set(stateFlow.value.copy(homeSuggest = false, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null)) }
 
     fun clearRoute() = synchronized(lock) {
         recording?.finish("clear", clock.wallMs())
@@ -764,7 +774,7 @@ class NavController(
         set(st.copy(stops = rest, plans = emptyMap(), arrived = stop, reached = stop))
         if (rest.isNotEmpty()) replan(ReplanReason.ROUTE)
         val pct = battery
-        if (rest.isEmpty() && pct != null && pct <= settings.homeReturnPct) set(stateFlow.value.copy(homeSuggest = true))
+        if (rest.isEmpty() && pct != null && pct <= settings.homeReturnPct) set(stateFlow.value.copy(homeSuggest = true, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null))
     }
 
     /**

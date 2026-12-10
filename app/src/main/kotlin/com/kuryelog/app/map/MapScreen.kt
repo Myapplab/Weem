@@ -342,7 +342,7 @@ private fun LiveMap(
     val panelActions = remember(navCtl, runtime) { RoutePanelActions(
         acceptPending = { navCtl.acceptPending(it) }, dismissPending = navCtl::dismissPending, retry = { navCtl.requestReplan() },
         clear = { navCtl.clearRoute(); panelOpen = false }, dismissArrived = navCtl::dismissArrived, goHome = runtime::goHome,
-        dismissHomeSuggest = navCtl::dismissHomeSuggest,
+        dismissHomeSuggest = runtime::dismissHomeSuggest,
     ) }
     val tabActions = remember(cc) {
         MapTabActions(

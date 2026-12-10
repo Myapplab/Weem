@@ -178,6 +178,11 @@ fun EarningsLayerSection(lang: Lang) {
             MapText.EARNINGS_LAYER.get(lang), settings.showEarningsLayer, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(showEarningsLayer = !it.showEarningsLayer) } } },
             subtitle = MapText.EARNINGS_LAYER_SUB.get(lang), icon = WeemIcons.Map, tag = "earnings-layer",
         )
+        // S48-16: harici batarya bitince "eve dön?" (eşik %50 `goHomeMainPct`, ekranda yalnız aç/kapa).
+        SwitchRow(
+            MapText.GO_HOME_EXT.get(lang), settings.goHomeExternalAlert, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(goHomeExternalAlert = !it.goHomeExternalAlert) } } },
+            subtitle = MapText.GO_HOME_EXT_SUB.get(lang), icon = WeemIcons.Home, tag = "go-home-external",
+        )
     }
 }
 

@@ -39,6 +39,12 @@ enum class MapText(override val tr: String, override val az: String) : Bilingual
         "Qalan enerji və məsafə daxili batareya + ikinci batareyanın faizi × bu dəyərlə hesablanır. 0 = ikinci batareya nəzərə alınmır. Standart 468 Vt·saat (yoxlanılmayıb).",
     ),
     EXT_PACK_INVALID("0 ile 3000 arasında bir sayı yaz.", "0 ilə 3000 arasında rəqəm yaz."),
+    /** S48-16: harici batarya bitince eve dön uyarısı ayarı. */
+    GO_HOME_EXT("Harici batarya bitince eve dön uyarısı", "Xarici batareya bitəndə evə qayıt xəbərdarlığı"),
+    GO_HOME_EXT_SUB(
+        "Harici batarya bitip ana batarya %50'ye inince sorar; sipariş varsa teslimden sonra",
+        "Xarici batareya bitib əsas batareya 50%-ə düşəndə soruşur; sifariş varsa təhvildən sonra",
+    ),
     END_ASK("Günü bitir?", "Günü tamamlamaq istəyirsən?"),
     END_CONFIRM("Bitir", "Tamamla"),
     END_TEXT("Kayıt durur ve günün istatistiği açılır.", "Günün qeydi tamamlanır və statistika açılır."),

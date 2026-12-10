@@ -34,6 +34,8 @@ enum class NavText(override val tr: String, override val az: String) : Bilingual
     LOW_CONFIDENCE("⚠ Adres emin değil — pini kontrol et", "⚠ Ünvan dəqiq deyil — nöqtəni yoxla"),
     HOME_SUGGEST("Batarya düşük — eve dön?", "Batareya azdır — evə qayıdaq?"),
     HOME_GO("Eve git", "Evə get"),
+    /** S48-16: harici batarya bitti, ana yüzde (`String.format`). */
+    HOME_SUGGEST_EXT("Harici batarya bitti, ana %%%d — eve dön?", "Xarici batareya bitdi, əsas %%%d — evə qayıdaq?"),
     SEARCH_FIELD("Adres veya mekân ara", "Ünvan və ya obyekt axtar"),
     DRAW_ROUTE("Rota çiz", "Marşrut çək"),
     NO_RESULTS("Sonuç bulunamadı", "Nəticə tapılmadı"),
