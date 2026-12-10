@@ -2,6 +2,11 @@
 
 En yeni en üstte; **en çok 5 bölüm**, bölüm başına en çok 6 satır (başlık + Yapılan · Doğrulama · Açık). Yeni bölüm eklenince en alttaki silinir (eski bölümler git'te). Okurken yalnız en üst bölüm.
 
+## 2026-12-11 — S48 özellik paketi (Claude Opus yönetti; Sonnet/Opus alt ajanlar; dal `s48/paket`, push yok)
+- Yapılan: 14 özellik (BEKLEYEN_OZELLIKLER S48; kararlar WEEM_PLANI 8 S48b–f); planlar `.claude/delege/s48/` (git dışı). S48-1 otomatik kabul, S48-10 mesaj ertelendi.
+- Doğrulama: tüm logic + app/map Robolectric + lint yerelde; kırmızı yalnız Windows ortamı (CRLF, Atomic rename, cp1252) — CI koşmadı; telefonda denenmedi.
+- Açık: Wolt düğüm adları (9C), arka plandan mikrofon (8), yol kalitesi sabitleri (6), harici batarya %0 okuması (16); `NavController.onBattery` üretimde çağrılmıyor; git nesnesi bozulması (bellek) onarıldı.
+
 ## 2026-12-10 — S46: ikinci batarya ayarsız aranır (Claude Opus; main)
 - Yapılan: `NinebotMetrics.probeOnConnect` — `external_bms_boards` boşsa her bağlantıda harici BMS taraması (S5 aday listesi aynen); `BleLink` bunu kullanır; ayar metni "Bulunana kadar her bağlantıda aranır".
 - Doğrulama: `logic:scooter` yeşil (Windows'a özgü eski `ScooterContractTest` kırmızısı hariç), yeni `probesEveryConnectionUntilPackKnown`; Android derlemesi CI'da; **telefonda denenmedi**.
