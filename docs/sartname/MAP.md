@@ -972,6 +972,7 @@ Kullanıcı ekran görüntüleriyle: rota ve yol çizgileri yarım görünüyor,
 - **Rota ışıkları:** rota açıkken rotanın ≤20 m yakınındaki ışıklar (`RouteLights`) yakınlık ≥13'ten itibaren, 180 sınırına sayılmadan (en çok 60) ve büyük çizilir (`POI_LIGHT_ROUTE`: 16×30 dp koyu kutu, beyaz kenar, kırmızı/sarı/yeşil lamba; sıradan ışık 16 dp daire, ≥16,5).
 - **Altlık:** varsayılan Google Maps (`MapStyles.DEFAULT = "google"`; anahtarsız APK'da vektöre düşer). Anahtarlı APK ilk açılışta kayıtlı eski varsayılanı (`vector`) bir kez Google'a çevirir (işaret `mapStyle.googleDefault.v1`, `map` tercihleri); sonra kuryenin seçimi korunur. `apk.yml` anahtarı `GOOGLE_MAPS_API_KEY` (ya da `GOOGLE_API_KEY`, `MAPS_API_KEY`, `GOOGLE_MAPS_KEY` gizli değişkenleri, `GOOGLE_MAPS_API_KEY` değişkeni) içinden `AIza…` biçimiyle çıkarır; günlükte yalnız adı ve son 4 karakter.
 - **Hava hapı:** haritadaki küçük hapta simge durağan (sonsuz animasyon harita açıkken ekranı saniyede 60–120 kez yeniden çizdiriyordu); açılan liste ve ayrıntıda hareketli.
+- **Yeniden oluşturma (S47 A3):** GPS fix'i başına değişen durum (rota ilerlemesi `NavController.progress`, batarya, rota ortalama hızı, yol öğrenme durumu `RoadBook.states`) harita ekranının gövdesinde okunmaz; onu gösteren küçük bileşen okur (`MapLiveParts`: sol göstergeler, ters yön kartı, varış odağı etkisi, kamera döngüsü kalan yolu `progress.value`'dan). Gövde yalnız `ghostRev` ve `nav` değişince yeniden oluşur. Davranış aynı; yeniden oluşturma sayısı telefonda (Layout Inspector) ölçülmedi.
 
 <!-- END sec:6 -->
 
