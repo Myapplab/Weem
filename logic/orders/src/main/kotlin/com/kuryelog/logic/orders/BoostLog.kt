@@ -184,6 +184,13 @@ class BoostLog {
         return if (s.value != null && s.active) AtOffer(s.value, s.unit, SOURCE_HOME, s.at) else AtOffer(null, null, SOURCE_HOME, s.at)
     }
 
+    /** S48-11: Wolt'un [at] anındaki boost yüzdesi (kartsız kol: plan dilimi, yoksa taze ve etkin ana ekran yüzdesi); bilinmiyor ya da yüzde değil → null. */
+    fun currentPct(pkg: String, at: Long): Double? {
+        planAt(pkg, at)?.let { return it.pct.toDouble() }
+        val s = latest[pkg]?.takeIf { at - it.at in 0..FRESH_MS } ?: return null
+        return s.value?.takeIf { s.active && s.unit == UNIT_PCT }
+    }
+
     private fun row(kind: String, s: Seen, loc: JSONObject?) = JSONObject().put("schemaVersion", SCHEMA).put("kind", kind).put("pkg", s.pkg)
         .put("platform", platform(s.pkg)).put("at", s.at).put("value", s.value ?: JSONObject.NULL).put("unit", s.unit ?: JSONObject.NULL)
         .put("active", s.active).put("window", s.window ?: JSONObject.NULL).put("starts_in_min", s.startsInMin ?: JSONObject.NULL).put("stage", s.stage)
