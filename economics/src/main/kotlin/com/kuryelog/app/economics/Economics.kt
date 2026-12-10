@@ -15,6 +15,10 @@ import com.kuryelog.logic.core.WeatherPort
 import com.kuryelog.logic.economics.DaySummaries
 import com.kuryelog.logic.economics.EconomicsObserver
 import com.kuryelog.logic.economics.OfferScoreBook
+import com.kuryelog.logic.economics.insights.Insights
+import com.kuryelog.logic.economics.insights.LogInsightsSource
+import com.kuryelog.logic.core.Lang
+import com.kuryelog.logic.orders.LogOrdersSource
 import com.kuryelog.logic.orders.TripRecord
 
 /**
@@ -46,6 +50,13 @@ object Economics {
 
     /** N4/N8 (A4.2): gün sonu raporu; ayarlar `kuryelog`'tan, enerji gün dosyalarından, her çağrıda taze okunur. */
     fun daySummaries(ctx: Context): DaySummaries = DaySummaries(Store.log(ctx), Store.values(ctx))
+
+    /** S47 C0: Siparişler → "Analiz" sayfasının salt okunur içeriği; veri `OrdersAccess.source` ile aynı dosyalar ve canlı akış. */
+    fun insights(ctx: Context, lang: Lang): Insights {
+        val log = Store.log(ctx); val prefs = Store.values(ctx)
+        val orders = LogOrdersSource(log, Orders.records(ctx), prefs, Shift.AndroidClock, Orders.flow(ctx))
+        return Insights(LogInsightsSource(orders, log, prefs), lang)
+    }
 
     /** Sipariş kartının "Teklif puanı" satırı (`OrdersSource.offerScoreLine`); teklifsiz siparişte null. */
     fun cardLine(ctx: Context, trip: TripRecord, tl: (String, String) -> String): String? = scores(ctx).cardLine(trip, tl)

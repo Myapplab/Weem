@@ -13,6 +13,18 @@ import java.util.Locale
  */
 data class InsightsPage(val title: String, val periods: List<String>, val rangeLabel: String, val cards: List<Card>, val empty: String?)
 
+/** Android çiziminin sayfa yüklenmeden önce gereken sabit metinleri (TR + AZ). */
+class InsightsLabels(lang: Lang) {
+    private val tl: (String, String) -> String = { tr, az -> if (lang == Lang.AZ) az else tr }
+    val title = tl("Analiz", "Təhlil")
+    /** Sıra [Period] ile aynı. */
+    val periods = listOf(tl("Hafta", "Həftə"), tl("Ay", "Ay"))
+    val empty = tl("Henüz yeterli kayıt yok", "Hələ kifayət qədər qeyd yoxdur")
+    val loading = tl("Yükleniyor…", "Yüklənir…")
+    val earlier = tl("Önceki dönem", "Əvvəlki dövr")
+    val later = tl("Sonraki dönem", "Növbəti dövr")
+}
+
 /**
  * Dönem aralığı: hafta Pazartesi–Pazar, ay takvim ayı, hepsi [InsightsSource.zone] gününe göre; [offset] 0 = bu dönem, −1 = önceki.
  * Restoran kartı dönemden bağımsız son [RESTAURANT_DAYS] gün. Salt okunur; ağır iş (dosya okuma) [page] içinde olur, arka plan
@@ -20,6 +32,7 @@ data class InsightsPage(val title: String, val periods: List<String>, val rangeL
  */
 class Insights(private val src: InsightsSource, lang: Lang) {
     private val tl: (String, String) -> String = { tr, az -> if (lang == Lang.AZ) az else tr }
+    private val labels = InsightsLabels(lang)
 
     fun page(period: Period, offset: Int = 0): InsightsPage {
         val today = LocalDate.parse(src.today())
@@ -32,11 +45,11 @@ class Insights(private val src: InsightsSource, lang: Lang) {
         val recent = byDay.values.filter { it.date >= since }.flatMap { it.trips }
         val cards = PeriodReport.cards(days, previous, period, tl) + PlatformCompare.cards(days, tl) + RestaurantWaits.cards(recent, src.nowMs(), tl)
         return InsightsPage(
-            title = tl("Analiz", "Təhlil"),
-            periods = listOf(tl("Hafta", "Həftə"), tl("Ay", "Ay")),
+            title = labels.title,
+            periods = labels.periods,
             rangeLabel = label(from, to, period),
             cards = cards,
-            empty = if (cards.isEmpty()) tl("Henüz yeterli kayıt yok", "Hələ kifayət qədər qeyd yoxdur") else null,
+            empty = if (cards.isEmpty()) labels.empty else null,
         )
     }
 

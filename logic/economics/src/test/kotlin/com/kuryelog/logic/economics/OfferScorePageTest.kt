@@ -63,6 +63,6 @@ class OfferScorePageTest {
         assertEquals("Teklif puanı: Uygulama — (puan kaydı yok) · Sen 7", OfferScorePage.cardLine(null, mine("x", 7), tr))
         assertEquals(listOf("1 · çok kötü", "2", "3", "4", "5", "6", "7", "8", "9", "10 · çok iyi"), OfferScorePage.ratingItems(tr))
         assertEquals("Bu təklifə balın (1–10)", OfferScorePage.ratingTitle(az))
-        assertEquals(listOf("Siparişler", "Teklif puanı"), OfferScorePage.tabs(tr))
+        assertEquals(listOf("Siparişler", "Teklif puanı", "Analiz"), OfferScorePage.tabs(tr))
     }
 }
