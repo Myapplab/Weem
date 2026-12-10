@@ -51,5 +51,9 @@ class PrivacyAuditTest {
         assertFalse(manifests.contains("android.permission.QUERY_ALL_PACKAGES"))
         assertFalse(manifests.contains("android.permission.READ_CONTACTS"))
         assertFalse(manifests.contains("android.permission.READ_PHONE_STATE"))
+        // S48-8: mikrofon yalnız `:orders` varışta ses kaydı (ayar varsayılan kapalı); ses dosyaları gün kayıtlarının dışında ve yedek listesinde yok.
+        assertEquals(listOf("orders"), modules.filter { src("$it/src/main/AndroidManifest.xml").contains("android.permission.RECORD_AUDIO") })
+        assertFalse(BackupFiles.logNames.any { it.contains("audio") })
+        assertTrue(src("orders/src/main/kotlin/com/kuryelog/app/orders/AudioRuntime.kt").contains("File(ctx.noBackupFilesDir, \"audio\")"))
     }
 }

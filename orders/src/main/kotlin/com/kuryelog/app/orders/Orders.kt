@@ -24,6 +24,7 @@ import com.kuryelog.logic.core.TripStages
 import com.kuryelog.logic.core.RangePort
 import com.kuryelog.logic.core.WeatherPort
 import com.kuryelog.logic.core.ShiftMachine
+import com.kuryelog.logic.orders.CoreEvent
 import com.kuryelog.logic.orders.CourierRecords
 import com.kuryelog.logic.orders.OfferAnnotator
 import com.kuryelog.logic.orders.OrderDaySummary
@@ -188,6 +189,7 @@ object Orders {
         Capture.sink = flow(ctx)
         CaptureState.host = OrdersHost
         startWalkSensor(ctx)
+        AudioRuntime.start(ctx)
     }
     /** ORDERS.md 4.2: `ShiftListeners` sırası `:app`'te — önce bu (cep nakdi M15, CASH PENDING M17), `core.dailyPack`'ten sonra [shiftHooks]. */
     fun cashPendingHooks(ctx: Context): ShiftMachine.Hooks = flow(ctx).cashPendingHooks
@@ -229,6 +231,7 @@ object Orders {
         override fun askCashTip(trip: TripRecord) { CashTipPrompt.ask(ctx, trip) }
         override fun askPocketCash(shiftStartMs: Long) { PocketCashPrompt.ask(ctx, shiftStartMs) }
         override fun notifyReminder(reminder: OrderFlow.Reminder, update: Boolean) { DeliveryReminder.notify(ctx, reminder, update) }
+        override fun audioEvent(e: CoreEvent, lat: Double?, lon: Double?) { AudioRuntime.event(ctx, e, lat, lon) }
     }
 
     private val worker = Executors.newSingleThreadExecutor()
