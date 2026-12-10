@@ -43,7 +43,7 @@ class Insights(private val src: InsightsSource, lang: Lang) {
         val previous = InsightsFacts.days(src, byDay, pFrom, pTo)
         val since = today.minusDays(RESTAURANT_DAYS - 1L).toString()
         val recent = byDay.values.filter { it.date >= since }.flatMap { it.trips }
-        val cards = PeriodReport.cards(days, previous, period, tl, src.zone()) + PlatformCompare.cards(days, tl) + RestaurantWaits.cards(recent, src.nowMs(), tl)
+        val cards = PeriodReport.cards(days, previous, period, tl, src.zone()) + PlatformCompare.cards(days, tl, src.zone()) + RestaurantWaits.cards(recent, src.nowMs(), tl)
         return InsightsPage(
             title = labels.title,
             periods = labels.periods,
