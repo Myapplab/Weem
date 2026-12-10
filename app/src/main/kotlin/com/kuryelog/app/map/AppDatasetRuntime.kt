@@ -72,6 +72,21 @@ class AppDatasetRuntime(private val ctx: Context) : DatasetRuntime {
         File(DatasetPack.seal(root, dir, day, versionName(), versionCode(), zone, System.currentTimeMillis(), SystemClock.elapsedRealtimeNanos()).getString("zip"))
     }
 
+    /** S48-2: mühürlü (toplama tamam + ZIP) günler. */
+    fun sealedDays(): Set<String> = synchronized(LOCK) {
+        root.mkdirs()
+        DatasetPack.list(root, zone, System.currentTimeMillis()).filter { it.optBoolean("collectionComplete") && !it.isNull("zip") }.map { it.getString("day") }.toSet()
+    }
+
+    /** S48-2: en son toplanan (tamamlanmış) gün ya da null. */
+    fun lastCollectedDay(): String? = synchronized(LOCK) {
+        root.mkdirs()
+        DatasetPack.list(root, zone, System.currentTimeMillis()).firstOrNull { it.optBoolean("collectionComplete") }?.getString("day")
+    }
+
+    /** S48-2: gün günlüğü klasörü olan günler (`YYYY-MM-DD`). */
+    fun logDays(): List<String> = Store.logsRoot(app).listFiles().orEmpty().filter { it.isDirectory }.map { it.name }
+
     /** `shifts.jsonl`: vardiyanın değdiği her güne bir satır (açıkken bitiş null). */
     fun writeShift(startMs: Long, endMs: Long?) = synchronized(LOCK) {
         val row = DatasetShifts.row(startMs, endMs, System.currentTimeMillis(), SystemClock.elapsedRealtimeNanos()) ?: return@synchronized
@@ -155,9 +170,16 @@ object DatasetRecording {
                 com.kuryelog.app.core.Ticker.poke() // vardiya açıldı/kapandı: saat yüklemi değişti
             }
         }
-        // S47 A2: süreçteki ortak 1 sn'lik saat; yalnız vardiya açıkken (eski döngü de kapalıyken tiki boş geçiyordu).
-        com.kuryelog.app.core.Ticker.shared.register("dataset", active = { com.kuryelog.app.core.ShiftHub.state.value.active }, run = { scope.launch { it() } }) {
-            if (!com.kuryelog.app.core.ShiftHub.state.value.active) return@register
+        // S48-2 (a): açılışta kaçan günleri (bugün hariç, mühürlüler atlanır) arka planda topla; hata ötekini durdurmaz.
+        scope.launch {
+            runCatching {
+                val today = com.kuryelog.logic.orders.dataset.DatasetContract.day(System.currentTimeMillis(), ZoneId.systemDefault())
+                for (d in com.kuryelog.logic.orders.dataset.DatasetCatchUp.pending(rt.logDays(), rt.sealedDays(), today)) runCatching { rt.collect(d) }
+            }
+        }
+        // S47 A2: süreçteki ortak 1 sn'lik saat; vardiya açıkken ya da (S48-2 b) vardiya kapalı ama Wolt/Bolt çevrimiçiyken.
+        com.kuryelog.app.core.Ticker.shared.register("dataset", active = { recordingOn(app) }, run = { scope.launch { it() } }) {
+            if (!recordingOn(app)) return@register
             runCatching {
                 val now = System.currentTimeMillis()
                 val offers = com.kuryelog.app.orders.Orders.flow(app).exportableOffers(now)
@@ -168,6 +190,9 @@ object DatasetRecording {
             }
         }
     }
+
+    private fun recordingOn(app: Context): Boolean = com.kuryelog.logic.orders.dataset.DatasetCatchUp.recordingOn(
+        com.kuryelog.app.core.ShiftHub.state.value.active, runCatching { com.kuryelog.app.orders.Orders.flow(app).platformOnline() }.getOrDefault(false))
 
     /** Vardiya bitti (`ShiftMachine.Hooks.onEnd`): kapanış satırı her güne, sonra her gün için toplama (ayrı iş parçacığı; hata ötekini durdurmaz). */
     fun hooks(app: Context): com.kuryelog.logic.core.ShiftMachine.Hooks = object : com.kuryelog.logic.core.ShiftMachine.Hooks {
