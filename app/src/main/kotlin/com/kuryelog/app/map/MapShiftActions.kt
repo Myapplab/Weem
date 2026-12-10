@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kuryelog.app.ui.Dot
+import com.kuryelog.logic.economics.DayReportCard
 import com.kuryelog.app.ui.StatusPill
 import com.kuryelog.app.ui.WIconButton
 import com.kuryelog.app.ui.WTone
@@ -261,6 +262,13 @@ private fun ShiftCardBody(day: DayView, compact: Boolean, lang: Lang, onHome: ()
             }
             day.tipsAzn?.takeIf { s.active && it > 0.0 }?.let {
                 Text("${MapText.TIPS_TODAY.get(lang)} ${String.format(Locale.US, "%.2f", it)}₼", style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("tips-today"))
+            }
+            day.cashBalanceAzn?.takeIf { s.active }?.let { bal ->
+                val tl = { tr: String, az: String -> if (lang == Lang.AZ) az else tr }
+                val age = day.cashBalanceAtMs?.let { now - it }
+                val l = DayReportCard.balanceLines(bal, day.cashAfterAzn ?: -bal, age, tl)
+                Text(l[0], style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("cash-balance"))
+                Text(l[1], style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("cash-after"))
             }
             if (s.active && o == null) Text(MapText.NO_ORDER.get(lang), style = WeemType.bodyS, color = p.muted.color())
             if (o != null) {

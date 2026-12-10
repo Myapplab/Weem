@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -113,6 +115,19 @@ class MapShiftActionsTest {
         compose.waitForIdle()
         onlyThree("shift-card")
         compose.onAllNodes(hasText("otomatik", substring = true) and hasAnyAncestor(hasTestTag("shift-card"))).assertCountEquals(1)
+    }
+
+    @Test
+    fun acikKartWoltNakitBakiyesiniVeBakiyeSonrasiniGosterir() {
+        day = dayWith().withCash(8.0, System.currentTimeMillis(), 30.0)
+        show()
+        compose.onNodeWithTag("shift-collapsed").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("cash-balance").assertTextEquals("Wolt nakit bakiyesi: 8.00₼ borç")
+        compose.onNodeWithTag("cash-after").assertTextEquals("Wolt bakiyesi sonrası: 30.00₼")
+        day = dayWith()   // okuma yok → satır yok
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("cash-balance").assertCountEquals(0)
     }
 
     @Test

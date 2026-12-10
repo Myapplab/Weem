@@ -59,6 +59,8 @@ class WeemApplication : Application() {
         Orders.bindLocalCoordinate { address -> com.kuryelog.logic.map.input.LocalCoordinate.resolve(address) }
         // S48-13: harita gün kartındaki "Bahşiş bugün"; gün motoru siparişleri bilmez, toplamı siparişlerden alır.
         Store.guarded(this, "start") { com.kuryelog.app.map.DayRuntime.get(this).tipsProvider = { d -> d.startedAtMs?.let { Orders.flow(this).tipsSince(it) }?.takeIf { it > 0.0 } } }
+        // S48-15: harita gün kartındaki Wolt nakit bakiyesi ve "bakiye sonrası"; net `:economics` raporundan (30 sn önbellek).
+        Store.guarded(this, "start") { com.kuryelog.app.map.DayRuntime.get(this).cashProvider = { _ -> DayReportHook.cashBalance(this) } }
         // A6.9: gün motoru, sürüş günlüğü, gün raporu, görev ve hatırlatıcı çalışma zamanları süreçle birlikte kalkar (vardiya arka planda sürerken ekran kapalı olabilir).
         Store.guarded(this, "start") { NavRuntime.get(this) }
         // S45 (N10): WEEM rotası → G3 ekranındaki ok, mesafe ve sokak.

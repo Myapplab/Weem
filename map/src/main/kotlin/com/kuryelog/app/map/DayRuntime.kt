@@ -62,6 +62,14 @@ class DayRuntime private constructor(private val app: Context) {
         return if (t == null) v else v.withTips(t)
     }
 
+    /** S48-15: Wolt nakit bakiyesi (bakiye, okuma anı, bakiye sonrası) için kaynak (siparişleri bilen telefon bağlar); null = okuma yok. */
+    @Volatile var cashProvider: ((DayState) -> Triple<Double, Long, Double>?)? = null
+    private fun withCash(v: DayView): DayView {
+        val p = cashProvider ?: return v
+        val c = if (v.state.active) runCatching { p(v.state) }.getOrNull() else null
+        return if (c == null) v else v.withCash(c.first, c.second, c.third)
+    }
+
     private val viewFlow = MutableStateFlow(controller.view)
     val view: StateFlow<DayView> get() = viewFlow
 
@@ -102,7 +110,7 @@ class DayRuntime private constructor(private val app: Context) {
     fun showRemote(view: DayView, force: Boolean = false) {
         if (!remote && !force) return
         val before = viewFlow.value.state
-        val view = withTips(view)
+        val view = withCash(withTips(view))
         viewFlow.value = view
         val s = view.state
         val events = if (s.active && s.startedAtMs == before.startedAtMs && s.delivered > before.delivered)
@@ -220,7 +228,7 @@ class DayRuntime private constructor(private val app: Context) {
 
     private fun publish(step: DayStep) {
         if (remote) return
-        viewFlow.value = withTips(step.view)
+        viewFlow.value = withCash(withTips(step.view))
         if (step.events.isNotEmpty() || step.toasts.isNotEmpty()) stepFlow.tryEmit(step)
         for (l in listeners) runCatching { l(step) }
     }
