@@ -54,6 +54,7 @@ Ayrıntılı görev tabloları: `git show bc790c5:docs/WEEM_ISLER.md`. Ara saha 
 | A10.5b | Bekleyen özellikler kullanıcıya soruldu (S29, S32) | Kararlar plan Bölüm 8'de | Sonnet · medium | A10.5 | bitti (21 Ekim, erken: kullanıcı istedi) |
 | A10.6 | Sadeleştirme: kod düzeyi + özellik düzeyi (kullanıcı kararıyla; kararlar Bölüm 8'e) | Testler yeşil, satır sayısı belgede | Opus · high | A10.5, A10.5b | kod düzeyi bitti (24 Ekim; `docs/SADELESTIRME.md`); özellik düzeyi SORU-S39-1'i bekliyor |
 | A10.7 | Büyük denetim: güvenlik, izinler, `/code-review xhigh` (son kod üzerinde) | Bulgular kapandı | Opus · xhigh + ultracode (S13) | A10.6 | bekliyor |
+| A10.8 | Otomatik kabul (plan 8 S48): seçili bölgelerde Wolt teklifini kendisi kabul eder | `logic` testleri yeşil, varsayılan kapalı; cihazda denenmedi | Opus · high (plan Fable) | kullanıcının açık soruları | bekliyor: bölge seçimi ve ek ölçütler |
 
 WEEM 1.0 sonrası: `docs/BEKLEYEN_OZELLIKLER.md` (kullanıcı sormadan yazılmaz).
 
