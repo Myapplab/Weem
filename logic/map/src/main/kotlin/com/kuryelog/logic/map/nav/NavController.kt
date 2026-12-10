@@ -222,6 +222,9 @@ class NavController(
     /** Son taze konum (≤30 sn, doğruluk ≤65 m): arama yakınlığı, geokod yönü. */
     fun here(): GeoPoint? = synchronized(lock) { lastPoint() }
 
+    /** Son konum okuması (S48-6 ölçüm kapısı: yaş, hız, kenar üzerindeki yer). */
+    val fix: NavFix? get() = synchronized(lock) { lastFix }
+
     /** Son oturtulan kenar (uzun basış, Ses± sokak kararları). */
     val match: MatchInfo? get() = synchronized(lock) { matcher?.current }
 

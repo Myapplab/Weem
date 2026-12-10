@@ -96,6 +96,12 @@ class SurfaceFeed(
 
     @Synchronized fun setActivity(atMs: Long, confidence: Int) { activityAt = atMs; walkConfidence = confidence }
 
+    /**
+     * S48-6 sensör askısı: kapı önü kesinleşmiş yolda sensörleri kapatınca durağan sıfır ofseti korunur (yeniden açılınca ilk duruşu beklemesin);
+     * pencere, GPS, pencere konumu ve adımlar sıfırlanır. Etap sürdüğü için sınır satırı çıkmaz.
+     */
+    @Synchronized fun suspend() { signal.restartWindowPreservingOffset(); gps = null; lastWindowLocation = null; lastWindowEnd = 0; steps.clear() }
+
     @Synchronized fun reset() { signal.reset(); gps = null; lastWindowLocation = null; lastWindowEnd = 0; activityAt = 0; walkConfidence = 0; steps.clear() }
 
     @Synchronized fun onRotation(worldUp: DoubleArray, timestampNs: Long) { up = worldUp; orientationAt = timestampNs }

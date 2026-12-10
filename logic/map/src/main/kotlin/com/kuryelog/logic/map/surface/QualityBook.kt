@@ -64,6 +64,9 @@ class QualityBook(private val file: File, private val nowMs: () -> Long = System
     private var cachedSummaries: Triple<Long, Any, List<SurfaceSummary>>? = null
     private var edgeIndex: Pair<RoadGraph, Map<Long, IntArray>>? = null
 
+    /** Bu kitap [profileId] profilinin dosyası mı. */
+    fun matches(profileId: String): Boolean = file.name == "$profileId.jsonl"
+
     /** Durum değişince (kesinleşen hücre, sıfırlama) çağrılır. */
     @Synchronized fun onChanged(l: () -> Unit) { listeners += l }
 
@@ -76,7 +79,8 @@ class QualityBook(private val file: File, private val nowMs: () -> Long = System
         if (l?.unmeasurable == true) return false
         if (l == null) return true
         val n = QualityGrid.count(len)
-        val a = cellAt(min(fromM, toM), n); val b = cellAt(max(fromM, toM), n)
+        val lo = min(fromM, toM); val hi = max(fromM, toM)
+        val a = cellAt(lo, n); val b = cellAt(if (hi > lo) hi - 1e-6 else hi, n)
         return (a..b).any { !l.finalized(it) }
     }
 

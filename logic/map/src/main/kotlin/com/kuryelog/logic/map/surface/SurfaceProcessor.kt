@@ -26,8 +26,8 @@ class SurfaceProcessor(
     /** Canlı scooter tekerlek hızı (km/s); bağlı değilse null. */
     private val scooterKmh: () -> Double? = { null },
     private val nowMs: () -> Long = System::currentTimeMillis,
-    /** S48-6 yol kalitesi (5 m hücre); null ise yalnız eski 50 m yolu. */
-    private val quality: QualityBook? = null,
+    /** S48-6 yol kalitesi (5 m hücre); null ise yalnız eski 50 m yolu. Profil değişince çalışma zamanı yenisini koyar. */
+    @Volatile var quality: QualityBook? = null,
 ) {
     val gate = MotionGate()
     private val buffer = BufferedSurface<SurfaceObservation>()

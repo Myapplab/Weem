@@ -127,6 +127,19 @@ class SurfacePipelineTest {
         assertTrue(w.all { it.id.startsWith("boot-1:") && it.leg == "yolgo-1:free" })
     }
 
+    @Test fun suspendKeepsOffsetResetDropsItAndFirstWindowAfterSuspendIsValid() {
+        val r = Rig(); r.feed.configure(config())
+        r.run(3.0, 0.0)
+        assertTrue(r.feed.offsetReady)
+        r.feed.suspend()
+        assertTrue("askı ofseti korur", r.feed.offsetReady)
+        r.rows.clear(); r.run(4.0, 5.0) { .5 * Math.sin(2 * Math.PI * 8 * it) }
+        assertTrue(r.rows.none { it is SurfaceRow.Boundary })
+        assertTrue(r.rows.filterIsInstance<SurfaceRow.Window>().any { it.valid })
+        r.feed.reset()
+        assertFalse(r.feed.offsetReady)
+    }
+
     @Test fun mountCandidateNeedsAStillPhoneWithReliableOrientationAndGps() {
         val r = Rig(); r.feed.configure(config())
         assertNull(r.feed.mountCandidate()) // konum ve yönelim yok
