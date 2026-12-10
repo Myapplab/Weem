@@ -21,6 +21,8 @@ val robolectricAndroidAll by configurations.creating {
 }
 dependencies {
     add("robolectricAndroidAll", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    // @Config(sdk) vermeyen testler (:map) varsayılan en yüksek SDK'yı ister: Robolectric 4.14.1 → SDK 35.
+    add("robolectricAndroidAll", "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
 }
 val prepareRobolectricDeps = tasks.register<Sync>("prepareRobolectricDeps") {
     from(robolectricAndroidAll)
