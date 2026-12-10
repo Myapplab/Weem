@@ -73,8 +73,21 @@ class BuildingRuntime private constructor(private val app: Context) {
     /** Kutudaki işaretlenecek binalar. */
     fun markers(south: Double, west: Double, north: Double, east: Double): List<BuildingAccessBook.Building> = book.inBox(south, west, north, east)
 
+    /** Kutudaki binaların harita işaretleri (kimlik `bld-<anahtar>`; POI `poi-…` ile çakışmaz). */
+    fun mapMarkers(south: Double, west: Double, north: Double, east: Double): List<MapMarker> = markersOf(book, markers(south, west, north, east))
+
     companion object {
         private const val VENUE_M = 12.0
+
+        /** Erişim → işaret türü; cevapsız bina atlanır. */
+        fun markersOf(book: BuildingAccessBook, list: List<BuildingAccessBook.Building>): List<MapMarker> = list.mapNotNull { b ->
+            val kind = when (book.access(b) ?: return@mapNotNull null) {
+                BuildingAccessBook.Access.YES -> MarkerKind.BUILDING_OK
+                BuildingAccessBook.Access.NO -> MarkerKind.BUILDING_NO
+                BuildingAccessBook.Access.MIXED -> MarkerKind.BUILDING_MIXED
+            }
+            MapMarker("bld-${b.key}", GeoPoint(b.lat, b.lon), kind, if (b.venue) "v" else "")
+        }
         @Volatile private var instance: BuildingRuntime? = null
 
         fun get(ctx: Context): BuildingRuntime = instance ?: synchronized(this) { instance ?: BuildingRuntime(ctx.applicationContext).also { instance = it } }

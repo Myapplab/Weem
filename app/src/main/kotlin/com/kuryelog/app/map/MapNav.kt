@@ -67,6 +67,9 @@ import com.kuryelog.app.ui.withoutGlyph
 import com.kuryelog.logic.app.Text as Str
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.map.geo.GeoPoint
+import com.kuryelog.logic.map.buildings.BuildingAccessBook
+import com.kuryelog.logic.map.nav.StopPurpose
+import com.kuryelog.logic.map.ui.MapText
 import com.kuryelog.logic.map.graph.Poi
 import com.kuryelog.logic.map.input.SearchItem
 import com.kuryelog.logic.map.input.SearchView
@@ -93,6 +96,8 @@ class RoutePanelActions(
     val dismissArrived: () -> Unit = {},
     val goHome: () -> Unit = {},
     val dismissHomeSuggest: () -> Unit = {},
+    /** S48-12: varılan noktanın bina erişimi (`BuildingRuntime.accessAt`); bilinmiyorsa null. */
+    val buildingAccess: (GeoPoint) -> BuildingAccessBook.Access? = { null },
 )
 
 /** Rota panelinde gösterilecek bir şey var mı (YolGo `RouteFab.hasInfo`): durak, varış, hata, bekleyen kart ya da eve dönüş önerisi. */
@@ -128,7 +133,7 @@ fun RoutePanel(nav: NavState, lang: Lang, dark: Boolean, actions: RoutePanelActi
                 }
             }
             val arrived = nav.arrived
-            if (arrived != null && (nav.hasRoute || nav.busy) && nav.pending == null) ArrivedCard(arrived, lang, actions.dismissArrived)
+            if (arrived != null && (nav.hasRoute || nav.busy) && nav.pending == null) ArrivedCard(arrived, lang, actions.dismissArrived, actions.buildingAccess)
             val stop = nav.activeStop
             val pending = nav.pending
             var finishShown = false
@@ -143,7 +148,7 @@ fun RoutePanel(nav: NavState, lang: Lang, dark: Boolean, actions: RoutePanelActi
                     ActiveStop(stop, nav, lang, now, actions.clear)
                     finishShown = true
                 }
-                arrived != null -> ArrivedCard(arrived, lang, actions.dismissArrived)
+                arrived != null -> ArrivedCard(arrived, lang, actions.dismissArrived, actions.buildingAccess)
                 else -> nav.error?.let { e ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(WeemIcons.WarningFilled, contentDescription = null, tint = p.danger.color(), modifier = Modifier.size(20.dp))
@@ -204,14 +209,21 @@ private fun ActiveStop(stop: Stop, nav: NavState, lang: Lang, now: LocalDateTime
 }
 
 @Composable
-private fun ArrivedCard(stop: Stop, lang: Lang, onClose: () -> Unit) {
+private fun ArrivedCard(stop: Stop, lang: Lang, onClose: () -> Unit, buildingAccess: (GeoPoint) -> BuildingAccessBook.Access? = { null }) {
     val p = palette()
+    // S48-12: müşteri durağında bina erişimi uyarısı (restoran durağında yok; rota maliyeti değişmez).
+    val access = if (stop.purpose == StopPurpose.ORDER && stop.restaurant != true) remember(stop.point) { runCatching { buildingAccess(stop.point) }.getOrNull() } else null
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.testTag("route-arrived")) {
         Icon(WeemIcons.CheckCircleFilled, contentDescription = null, tint = p.positive.color(), modifier = Modifier.padding(top = 12.dp).size(24.dp))
         Spacer(Modifier.width(WeemSpace.m))
         Column(Modifier.weight(1f).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(WeemSpace.s)) {
             Text(NavPanelText.arrived(stop.label, lang), style = WeemType.titleS)
             stop.unitNote?.let { DoorNote(it, sizeSp = 24) }
+            when (access) {
+                BuildingAccessBook.Access.NO -> Text(MapText.BUILDING_WARN_NO.get(lang), color = p.warn.color(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("building-warn"))
+                BuildingAccessBook.Access.MIXED -> Text(MapText.BUILDING_WARN_MIXED.get(lang), style = WeemType.bodyM, modifier = Modifier.testTag("building-warn"))
+                else -> {}
+            }
         }
         WIconButton(WeemIcons.Close, Str.CLOSE.get(lang), onClose)
     }

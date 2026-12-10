@@ -29,6 +29,9 @@ enum class MarkerKind {
 
     /** S48-7: süren ışık beklemesinin yeri; nabız adımı [MapMarker.label]'da ([LightWaitPulse]). */
     LIGHT_WAIT,
+
+    /** S48-12 bina erişimi: köşeli kare + ev (yeşil girer, kırmızı girmez, sarı belirsiz); [MapMarker.label] `"v"` = restoran/kafe binası (büyük çerçeve). */
+    BUILDING_OK, BUILDING_NO, BUILDING_MIXED,
 }
 
 /** Işık bekleme işaretinin nabzı: 900 ms'lik döngü, ölçek 0,85 ↔ 1,15 (dört adım: küçük, orta, büyük, orta). */

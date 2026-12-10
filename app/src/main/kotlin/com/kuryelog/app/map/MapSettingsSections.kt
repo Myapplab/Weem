@@ -183,6 +183,15 @@ fun EarningsLayerSection(lang: Lang) {
             MapText.GO_HOME_EXT.get(lang), settings.goHomeExternalAlert, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(goHomeExternalAlert = !it.goHomeExternalAlert) } } },
             subtitle = MapText.GO_HOME_EXT_SUB.get(lang), icon = WeemIcons.Home, tag = "go-home-external",
         )
+        // S48-12: bina erişimi işaretleri ve teslimden sonra bina sorusu.
+        SwitchRow(
+            MapText.BUILDING_LAYER.get(lang), settings.showBuildingLayer, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(showBuildingLayer = !it.showBuildingLayer) } } },
+            subtitle = MapText.BUILDING_LAYER_SUB.get(lang), icon = WeemIcons.Map, tag = "building-layer",
+        )
+        SwitchRow(
+            MapText.BUILDING_ASK_SETTING.get(lang), settings.askBuildingAccess, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(askBuildingAccess = !it.askBuildingAccess) } } },
+            icon = WeemIcons.Home, tag = "building-ask",
+        )
     }
 }
 
