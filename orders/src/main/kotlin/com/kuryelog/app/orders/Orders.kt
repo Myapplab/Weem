@@ -81,6 +81,13 @@ object Orders {
     @Volatile var tap: TapPort = TapPort.NONE
         private set
     fun bindTap(port: TapPort) { tap = port }
+    private var infoJob: Job? = null
+    /** S48-9C: müşteri bilgisini açma kuralı ([CustomerInfoRuntime]); `:app` ışıkta durmayı (`:map` gün motoru) ve tek telefon mu (`:link`) verir. */
+    fun bindCustomerInfo(ctx: Context, atLight: () -> Boolean, singlePhone: () -> Boolean) {
+        if (infoJob != null) return
+        val app = ctx.applicationContext
+        infoJob = CustomerInfoRuntime(app, flow(app), { tap }, atLight, singlePhone).start(scope)
+    }
     /**
      * S48-4 rota dikişi: `:app` bağlayana dek `NONE` (sipariş rotası açılmaz, rota durumu akışa gitmez). Rota durumu ([NavPort.route]) akışa
      * ([OrderFlow.navigation]: D9/M20 hedefi, yinelenen açma denetimi) gider; [OrderFlow.Env.openRoute] [NavPort.open]'a ana iş parçacığında. `:orders` `:map`'i tanımaz.

@@ -57,6 +57,11 @@ class WeemApplication : Application() {
         Store.guarded(this, "start") { Orders.bindRange(BatteryRuntime.get(this).range) }
         // S48-9C: müşteri bilgisini açma kuralının tek dokunuşu ayrı dokunma servisinden (`:remote` `TouchService`); okuma servisi dokunmaz.
         Orders.bindTap(com.kuryelog.app.remote.LocalTap)
+        Store.guarded(this, "start") {
+            val day = com.kuryelog.app.map.DayRuntime.get(this)
+            Orders.bindCustomerInfo(this, atLight = { day.view.value.lightSinceMs != null },
+                singlePhone = { com.kuryelog.app.link.LinkHub.role.value == com.kuryelog.logic.link.LinkRole.OFF })
+        }
         // S48-4 E2: restoran adresindeki Plus Code ağsız çözülür; `:orders` `:map`'i tanımaz.
         Orders.bindLocalCoordinate { address -> com.kuryelog.logic.map.input.LocalCoordinate.resolve(address) }
         // S48-13: harita gün kartındaki "Bahşiş bugün"; gün motoru siparişleri bilmez, toplamı siparişlerden alır.

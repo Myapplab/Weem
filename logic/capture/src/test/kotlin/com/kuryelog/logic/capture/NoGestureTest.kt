@@ -28,7 +28,7 @@ class NoGestureTest {
     /** S48-9C: `TapPort`'u (arayüz `Ports.kt`) yalnız sipariş tarafının müşteri bilgisi ev sahibi kullanır; ekran okuma kaynağında yok. */
     @Test fun onlyTheCustomerInfoHostUsesTapPort() {
         val users = sources().filter { f -> f.name != "Ports.kt" && Regex("\\bTapPort\\b").containsMatchIn(code(f.readText())) }.map { it.name }.sorted()
-        assertEquals(listOf("Orders.kt"), users)
+        assertEquals(listOf("CustomerInfoRuntime.kt", "Orders.kt"), users)
         val capture = sources().filter { "/capture/src/main/" in it.invariantSeparatorsPath }
         for (f in capture) { val c = code(f.readText()); assertFalse(f.name, "TapPort" in c || "LocalTap" in c || "TouchService" in c) }
     }

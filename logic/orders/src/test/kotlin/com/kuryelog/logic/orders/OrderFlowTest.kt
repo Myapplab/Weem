@@ -492,4 +492,23 @@ class OrderFlowTest {
         t.customers.getValue(t.currentCustomer!!).deliveredAt = env.clockImpl.now
         assertNull(flow.dropoff(env.clockImpl.now))
     }
+
+    /** S48-9C: kapalıyken hiçbir şey; açıkken dururken Wolt öne gelir, Wolt karesindeki "Notes" düğümüne bir dokunuş; kayıt içeriksiz. */
+    @Test fun customerInfoOpensWoltAndTapsNotesWithContentFreeEvents() {
+        val (flow, env, t) = atCustomer()
+        t.customers.getValue(t.currentCustomer!!).details.name = "Ali Veli"
+        fix(env, 400.0); flow.tick(env.clockImpl.now)
+        val now = env.clockImpl.now
+        assertEquals(CustomerInfoOpener.Kind.NONE, flow.customerInfoStep(now, atLight = true, singlePhone = true, weemFront = true, touchReady = true).kind)
+        (env.prefs as KuryelogPrefs.Memory).put(mapOf(CustomerInfoOpener.KEY to true))
+        assertEquals(CustomerInfoOpener.Kind.BRING_WOLT, flow.customerInfoStep(now, atLight = true, singlePhone = true, weemFront = true, touchReady = true).kind)
+        val nodes = listOf(com.kuryelog.logic.capture.ScreenNode("Ali Veli", 40, 400, 500, 460, false), com.kuryelog.logic.capture.ScreenNode("Notes", 40, 900, 400, 980, true))
+        flow.onScreen("com.wolt.courierapp", listOf("Ali Veli", "Notes"), listOf("Notes"), now + 500, nodes = nodes)
+        val a = flow.customerInfoStep(now + 1_000, atLight = true, singlePhone = true, weemFront = false, touchReady = true, screenW = 1080, screenH = 2400)
+        assertEquals(CustomerInfoOpener.Kind.TAP, a.kind)
+        assertEquals(900, a.node!!.top)
+        val open = eventRows(env, "customer_info_open").single(); val tap = eventRows(env, "customer_info_tap").single()
+        assertEquals(t.id, open.getString("trip")); assertEquals("tap", tap.getString("gesture")); assertEquals("notes", tap.getString("target"))
+        assertFalse("no customer content", (open.toString() + tap.toString()).contains("Ali"))
+    }
 }

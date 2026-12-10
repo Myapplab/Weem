@@ -55,6 +55,7 @@ import com.kuryelog.logic.core.KuryelogPrefs
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.economics.NetSettings
 import com.kuryelog.logic.orders.CustomerCard
+import com.kuryelog.logic.orders.CustomerInfoOpener
 import com.kuryelog.logic.orders.DropoffCard
 import com.kuryelog.logic.orders.OrderSettings
 import com.kuryelog.logic.orders.RestaurantBubble
@@ -133,6 +134,12 @@ fun OrdersSettingsScreen(lang: Lang, onBack: () -> Unit) {
             ValueRow(Str.OSET_DROPOFF.get(lang), "$dropoffM m", {
                 dialog = Dialog.Choice(Str.OSET_DROPOFF_ASK.get(lang), DropoffCard.CHOICES, dropoffM, " m") { write(mapOf(DropoffCard.KEY to it)) }
             })
+            // S48-9C (S48d): müşteriye yaklaşırken dururken Wolt'u öne getirip müşteri bilgisini gösterme; varsayılan kapalı, açınca kısa açıklama.
+            val infoOpen = values.getBoolean(CustomerInfoOpener.KEY, false)
+            SwitchRow(Str.OSET_INFO_OPEN.get(lang), infoOpen, { write(mapOf(CustomerInfoOpener.KEY to it)) },
+                subtitle = if (infoOpen) Str.OSET_INFO_OPEN_NOTE.get(lang) else null, tag = "customer_info_open")
+            if (infoOpen) SwitchRow(Str.OSET_INFO_RETURN.get(lang), values.getBoolean(CustomerInfoOpener.RETURN_KEY, true),
+                { write(mapOf(CustomerInfoOpener.RETURN_KEY to it)) }, tag = "customer_info_return")
         }
 
         // S48-8: varışta ses kaydı; varsayılan kapalı, ilk açılışta yasal uyarı + onay, sonra mikrofon izni.
