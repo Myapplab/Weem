@@ -54,6 +54,8 @@ data class MapSettings(
     /** E13: bisiklet yolu kenarının rota maliyeti (%; 85 = ×0,85, 100 = tercih yok), 50–100. */
     val bikewayCostPct: Double = 85.0,
     val showBikewayLayer: Boolean = true,
+    /** S47 C1b: haritada kazanç katmanı (saat dilimine göre ₼/saat hücreleri) ve "nerede beklemeli" şeridi; varsayılan kapalı. */
+    val showEarningsLayer: Boolean = false,
     /**
      * S47 B2a (K1): ikinci (harici) bataryanın kapasitesi (Wh); 0 = ikinci batarya yok sayılır. Varsayılan 468 Wh (resmî uygulama 10.000 mAh × 46,8 V;
      * doğrulanmadı). Kalan enerji ve menzil (N5, Y9) iç paket + harici yüzde × bu değer.
@@ -142,6 +144,7 @@ object MapSettingsCodec {
         .put("speedChoices", JSONArray().also { a -> s.speedChoices.forEach { a.put(it) } })
         .put("bikewayCostPct", s.bikewayCostPct)
         .put("showBikewayLayer", s.showBikewayLayer)
+        .put("showEarningsLayer", s.showEarningsLayer)
         .put("externalPackWh", s.externalPackWh)
 
     private fun fromJson(j: JSONObject): MapSettings {
@@ -193,6 +196,7 @@ object MapSettingsCodec {
             speedChoices = speeds(raw("speedChoices")),
             bikewayCostPct = n("bikewayCostPct", d.bikewayCostPct).coerceIn(50.0, 100.0),
             showBikewayLayer = bool("showBikewayLayer", d.showBikewayLayer),
+            showEarningsLayer = bool("showEarningsLayer", false),
             externalPackWh = n("externalPackWh", d.externalPackWh).takeIf { it.isFinite() }?.coerceIn(0.0, MapSettings.MAX_EXTERNAL_PACK_WH) ?: d.externalPackWh,
         )
     }

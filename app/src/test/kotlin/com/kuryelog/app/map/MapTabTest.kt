@@ -78,4 +78,25 @@ class MapTabTest {
         compose.onNodeWithTag("show-panels").performClick()
         assertEquals(1, shown)
     }
+
+    /** S47 C1b: kazanç önerisi tam kipte tek satırlık şeritte görünür; öneri yoksa ya da yalnız harita kipinde şerit yok. */
+    @Test
+    fun kazancOnerisiYalnizVarsaVeTamKipteGorunur() {
+        val hint = "Şimdi en iyi bekleme: ~14 ₼/sa · 1,2 km KD (9 sipariş)"
+        compose.setContent { WeemTheme(false) { MapTab(MapTabState(DayView(DayState(), null), nowMs = now, earningsHint = hint), Lang.TR) } }
+        compose.onNodeWithTag("earnings-hint").assertExists()
+        compose.onAllNodes(hasText(hint) and hasAnyAncestor(hasTestTag("earnings-hint"))).assertCountEquals(1)
+    }
+
+    @Test
+    fun kazancOnerisiYoksaSeritYokVeYalnizHaritaKipindeGizli() {
+        compose.setContent { WeemTheme(false) { MapTab(MapTabState(DayView(DayState(), null), nowMs = now), Lang.TR) } }
+        compose.onAllNodes(hasTestTag("earnings-hint")).assertCountEquals(0)
+    }
+
+    @Test
+    fun kazancOnerisiYalnizHaritaKipindeGorunmez() {
+        compose.setContent { WeemTheme(false) { MapTab(MapTabState(DayView(DayState(), null), nowMs = now, mapOnly = true, earningsHint = "Şimdi en iyi bekleme: ~9 ₼/sa (5 sipariş)"), Lang.TR) } }
+        compose.onAllNodes(hasTestTag("earnings-hint")).assertCountEquals(0)
+    }
 }

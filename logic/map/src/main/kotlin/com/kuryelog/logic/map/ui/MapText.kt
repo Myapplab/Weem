@@ -25,6 +25,11 @@ enum class MapText(override val tr: String, override val az: String) : Bilingual
     DATA_TITLE("Harita verisi", "Xəritə məlumatları"),
     DATA_UPDATED("Güncelleme: ", "Yenilənib: "),
     DAY_OFF("Gün kapalı · evden çıkınca otomatik başlar", "Gün bağlıdır · evdən çıxanda avtomatik başlayır"),
+    EARNINGS_LAYER("Kazanç haritası", "Qazanc xəritəsi"),
+    EARNINGS_LAYER_SUB(
+        "Geçmiş siparişlerden saat dilimine göre ₼/saat. 2 telefonda Receiver'da veri yoksa katman boş kalır.",
+        "Keçmiş sifarişlərdən saat aralığına görə ₼/saat. 2 telefonda Receiver-də məlumat yoxdursa qat boş qalır.",
+    ),
     END("Günü bitir", "Günü tamamla"),
     /** S47 B2a (K1): ikinci batarya kapasitesi ayarı. */
     EXT_PACK_WH("İkinci batarya kapasitesi (Wh)", "İkinci batareyanın tutumu (Vt·saat)"),
