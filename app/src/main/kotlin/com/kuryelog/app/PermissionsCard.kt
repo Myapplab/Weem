@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,6 +139,7 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
     val ctx = LocalContext.current
     var refresh by remember { mutableStateOf(0) }
     val s = rememberPermissionState(refresh)
+    val linkRole by com.kuryelog.app.link.LinkHub.role.collectAsState()
     var userOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var restrictedOpen by rememberSaveable { mutableStateOf(false) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
@@ -191,7 +193,7 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
             }
         }
         // S48-5: yürüyüşle varış (Android 10+ "Fiziksel etkinlik" izni); isteğe bağlı, yalnız tek telefonda ve Provider'da; yoksa kural kapalı, eski kurallar sürer.
-        if (Build.VERSION.SDK_INT >= 29 && com.kuryelog.app.link.LinkHub.role.value != com.kuryelog.logic.link.LinkRole.RECEIVER) {
+        if (Build.VERSION.SDK_INT >= 29 && linkRole != com.kuryelog.logic.link.LinkRole.RECEIVER) {
             val walkOk = PermissionProbe.activityRecognition(ctx)
             PermLine(SetupText.WALK_DETECT.get(lang), walkOk, badge = if (walkOk) null else SetupText.OPTIONAL.get(lang)) {
                 ctx.safely { askWalk.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
