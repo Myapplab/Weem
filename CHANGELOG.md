@@ -1,6 +1,7 @@
 # Değişiklik günlüğü
 
 ## Unreleased
+- Yol kalitesi (S48-6; cihazda denenmedi): sokaklar 5 m parçalarla ölçülür, her parça 3 geçişte kesinleşir, benzer (%15) komşular tek kısım; puan en iyi/en kötü yolunuza göre (1–10), 1 km ölçülmeden rota ve harita etkilenmez; önündeki yol ölçülmüşse sensörler pil için kapanır; sokak ekranında kısımlar ve "Bu sokağı yeniden ölç"; elle yol kalibrasyonu kaldırıldı.
 - Siparişler arası kayıt (S48-11; cihazda denenmedi): veri setine `between.jsonl` — sipariş bitişinden sonraki kabule kadar konum izi (seyrek), km, bekleme/hareket, çevrimiçi süre, boost, hava ve sonraki teklif; ev çevresi gizli, müşteri bilgisi yok.
 - Eve dön uyarısı (S48-16; cihazda denenmedi): harici batarya bitip ana batarya %50'ye inince haritada "eve dön?" (siparişteyken teslimden sonra); Harita ayarlarında aç/kapa.
 - Bina erişimi (S48-12; cihazda denenmedi): teslimden sonra durunca "Scooter binaya girebildi mi?"; haritada yeşil/kırmızı/sarı bina işaretleri ve müşteriye varınca "kapıda bırak" uyarısı; Harita ayarlarında iki anahtar.
