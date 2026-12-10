@@ -92,6 +92,7 @@ private sealed interface SettingsAsk {
     data object Clean : SettingsAsk
     data object Info : SettingsAsk
     data object Key : SettingsAsk
+    data object Forget : SettingsAsk
 }
 
 /**
@@ -175,6 +176,10 @@ fun ScooterSettingsScreen(lang: Lang, onBack: () -> Unit) {
                 Nav(T.INFO.get(lang), T.INFO_SUB.get(lang)) { ask = SettingsAsk.Info }
                 PrefSwitch(T.PROBE.get(lang), ScooterSettings.probeLabel(remember(tick) { Scooter.externalBattery(ctx) }, lang),
                     remember(tick) { Scooter.externalProbePending(ctx) }, enabled = idle) { prefs.edit().putBoolean("battery_probe", it).apply() }
+                // S47 B2b: kart biliniyorsa görünür; paket çıkarıldıysa unutulur (takılınca S46 gereği kendiliğinden yeniden bulunur).
+                if (remember(tick) { Scooter.externalBattery(ctx) }.isNotEmpty()) {
+                    Nav(T.FORGET.get(lang), T.FORGET_SUB.get(lang) + if (idle) "" else " • " + T.WHEN_IDLE.get(lang), enabled = idle) { ask = SettingsAsk.Forget }
+                }
                 Nav(T.KEY.get(lang), T.KEY_SUB.get(lang), enabled = idle) {
                     ask = if (Scooter.device(ctx).isEmpty()) SettingsAsk.Message(T.KEY_PICK_FIRST.get(lang)) else SettingsAsk.Key
                 }
@@ -226,6 +231,10 @@ fun ScooterSettingsScreen(lang: Lang, onBack: () -> Unit) {
             WButton(T.CLOSE.get(lang), { ask = null }, kind = BtnKind.TONAL, fill = true)
         }
         SettingsAsk.Key -> KeyDialog(ctx, lang, { ask = null }) { ask = SettingsAsk.Message(it) }
+        SettingsAsk.Forget -> ConfirmDialog(
+            title = T.FORGET_TITLE.get(lang), text = T.FORGET_TEXT.get(lang), confirm = T.FORGET_GO.get(lang), dismiss = T.CANCEL.get(lang),
+            onConfirm = { ask = null; Scooter.forgetExternalBattery(ctx); tick++ }, onDismiss = { ask = null },
+        )
     }
 }
 

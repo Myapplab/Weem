@@ -766,6 +766,13 @@ class NavController(
         if (rest.isEmpty() && pct != null && pct <= settings.homeReturnPct) set(stateFlow.value.copy(homeSuggest = true))
     }
 
+    /**
+     * [tick] bir şey yapabilir mi (S47 A2 ortak saat yüklemi): varış kartı ya da ters yön önerisi ekrandaysa ya da gün açıksa (saatli izinler). Üçü de
+     * yoksa [tick] hiçbir şeyi değiştirmez (atlanması davranışı değiştirmez; `hoursCheckedAtMs` gün açılınca [setOrder]'da kurulur).
+     */
+    val tickNeeded: Boolean
+        get() = synchronized(lock) { stateFlow.value.let { it.arrived != null || it.suggestion != null } || dayActive }
+
     /** Saat ilerler: varış kartı 90 sn sonra kalkar, ters yön önerisi 15 sn sonra kalkar, gün açıkken saatli izinler 5 sn'de bir denetlenir. */
     fun tick() {
         var hours = false

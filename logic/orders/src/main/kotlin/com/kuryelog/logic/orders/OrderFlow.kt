@@ -61,6 +61,10 @@ interface OfferAnnotator {
     fun annotate(offer: OfferState, summary: OfferSummary): OfferSummary = summary
     /** N5 (A10.4e): bırakış → ev km, teklif sonrası batarya eve yetmeyebilirse (rozetin uyarı satırı); yoksa null. */
     fun rangeWarnKm(offer: OfferState): Double? = null
+    /** S47 C2: teklif + iki batarya menzil kontrolü, rozetin teklif satırı altındaki tek satır; yoksa null (eski [rangeWarnKm] satırı sürer). Yalnız gösterim. */
+    fun rangeLine(offer: OfferState, tl: (String, String) -> String): String? = null
+    /** S47 C3b: yalnız yavaş restoranda "Restoran yavaş · ort. 11 dk" (restoran adı yok); yoksa null. Yalnız gösterim. */
+    fun pickupWaitLine(offer: OfferState, tl: (String, String) -> String): String? = null
 
     object NONE : OfferAnnotator
 }
@@ -832,7 +836,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** [names]: the home page keeps restaurant/customer names; the overlay badge (K35) shows only the status. */
     @Synchronized fun badgeLines(names: Boolean = true): String {
         init()
-        return OverlayText.badge(core, sessions, deliveredToday(), names, ::commissionSet, ::platform, ::tl, env.annotator::rangeWarnKm)
+        return OverlayText.badge(core, sessions, deliveredToday(), names, ::commissionSet, ::platform, ::tl, env.annotator::rangeWarnKm, { o -> env.annotator.pickupWaitLine(o, ::tl) }) { o -> env.annotator.rangeLine(o, ::tl) }
     }
     /** [Stats.delivered] alone, for the K35 badge every 500 ms: without the SQL count, the shift minutes and the money sums. */
     private fun deliveredToday(): Int {

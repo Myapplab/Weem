@@ -19,7 +19,7 @@ object OfferScorePage {
     data class Page(val intro: String, val info: String, val summary: String, val summaryAccent: Boolean, val biggestTitle: String?,
                     val biggest: List<String>, val rows: List<Row>)
 
-    fun tabs(tl: (String, String) -> String) = listOf(tl("Siparişler", "Sifarişlər"), tl("Teklif puanı", "Təklif balı"))
+    fun tabs(tl: (String, String) -> String) = listOf(tl("Siparişler", "Sifarişlər"), tl("Teklif puanı", "Təklif balı"), tl("Analiz", "Təhlil"))
 
     /** RS `OrderTracker.platform`. */
     fun platform(pkg: String) = if (pkg.contains("wolt", true)) "Wolt" else if (pkg.contains("bolt", true) || pkg.contains("mtakso", true)) "Bolt Food" else pkg.substringAfterLast('.')

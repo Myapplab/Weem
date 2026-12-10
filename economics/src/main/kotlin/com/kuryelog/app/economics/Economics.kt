@@ -15,6 +15,11 @@ import com.kuryelog.logic.core.WeatherPort
 import com.kuryelog.logic.economics.DaySummaries
 import com.kuryelog.logic.economics.EconomicsObserver
 import com.kuryelog.logic.economics.OfferScoreBook
+import com.kuryelog.logic.economics.insights.Insights
+import com.kuryelog.logic.economics.insights.RestaurantWaitBook
+import com.kuryelog.logic.economics.insights.LogInsightsSource
+import com.kuryelog.logic.core.Lang
+import com.kuryelog.logic.orders.LogOrdersSource
 import com.kuryelog.logic.orders.TripRecord
 
 /**
@@ -27,6 +32,7 @@ import com.kuryelog.logic.orders.TripRecord
 object Economics {
     @Volatile private var instance: EconomicsObserver? = null
     @Volatile private var book: OfferScoreBook? = null
+    @Volatile private var waits: RestaurantWaitBook? = null
 
     /** Süreçteki tek ekonomi gözlemcisi (ilk çağrıda kurulur). */
     fun observer(ctx: Context): EconomicsObserver = instance ?: synchronized(this) {
@@ -44,8 +50,30 @@ object Economics {
         book ?: OfferScoreBook(observer(ctx), Store.log(ctx)::day, Shift.AndroidClock::wallMs).also { book = it }
     }
 
+    /** S47 C3b: restoran bekleme tablosu (teklif rozeti + sipariş kartı); saklı + canlı siparişlerden, 10 dk önbellekli. */
+    fun restaurantWaits(ctx: Context): RestaurantWaitBook = waits ?: synchronized(this) {
+        waits ?: RestaurantWaitBook({
+            val src = LogOrdersSource(Store.log(ctx), Orders.records(ctx), Store.values(ctx), Shift.AndroidClock, Orders.flow(ctx))
+            val live = src.live()
+            val ids = live.mapTo(HashSet()) { it.id }
+            live + src.stored().filter { it.id !in ids }
+        }, Shift.AndroidClock::wallMs).also { waits = it }
+    }
+
     /** N4/N8 (A4.2): gün sonu raporu; ayarlar `kuryelog`'tan, enerji gün dosyalarından, her çağrıda taze okunur. */
     fun daySummaries(ctx: Context): DaySummaries = DaySummaries(Store.log(ctx), Store.values(ctx))
+
+    /** S47 C0: Siparişler → "Analiz" sayfasının salt okunur içeriği; veri `OrdersAccess.source` ile aynı dosyalar ve canlı akış. */
+    fun insights(ctx: Context, lang: Lang): Insights {
+        val log = Store.log(ctx); val prefs = Store.values(ctx)
+        val orders = LogOrdersSource(log, Orders.records(ctx), prefs, Shift.AndroidClock, Orders.flow(ctx))
+        return Insights(LogInsightsSource(orders, log, prefs), lang)
+    }
+
+    /** S47 C1b: haritadaki kazanç katmanının arka plan hesabı (süreçte tek). */
+    fun heat(ctx: Context): EarningsHeatStore = heatStore ?: synchronized(this) {
+        heatStore ?: EarningsHeatStore(ctx.applicationContext).also { heatStore = it }
+    }
 
     /** Sipariş kartının "Teklif puanı" satırı (`OrdersSource.offerScoreLine`); teklifsiz siparişte null. */
     fun cardLine(ctx: Context, trip: TripRecord, tl: (String, String) -> String): String? = scores(ctx).cardLine(trip, tl)
@@ -61,6 +89,8 @@ object Economics {
         override fun monoNs(): Long = SystemClock.elapsedRealtimeNanos()
         /** A10.4e köprüsü (`Orders.bindRange`): bağlı değilse `NONE` → menzil girdisi yok. */
         override val range: RangePort get() = Orders.range
+        /** S47 C3b: restoran bekleme tablosu (teklif rozeti). */
+        override val restaurantWaits: RestaurantWaitBook get() = Economics.restaurantWaits(ctx)
         /** N5 rota hesabı teklif karesini bekletmez: tek arka plan iş parçacığı. */
         override fun background(task: () -> Unit) = rangeWorker.execute { runCatching(task).onFailure { Store.log(ctx).failure("range_inputs", it) } }
     }

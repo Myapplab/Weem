@@ -85,4 +85,13 @@ class MapSettingsTest {
         assertNull(MapSettings.parseExternalPackWh("abc"))
         assertNull(MapSettings.parseExternalPackWh("3001"))
     }
+
+    @Test
+    fun `kazanç katmanı varsayılan kapalı, eski JSON anahtarsız false, açık değer gidiş dönüşte korunur`() {
+        assertFalse(MapSettings().showEarningsLayer)
+        assertFalse(MapSettingsCodec.decode("""{"qualityTolerancePct":12}""").showEarningsLayer)
+        assertTrue(roundTrip(MapSettings().copy(showEarningsLayer = true)).showEarningsLayer)
+        assertFalse(roundTrip(MapSettings()).showEarningsLayer)
+        assertTrue(MapSettingsCodec.toJson(MapSettings()).has("showEarningsLayer"))
+    }
 }

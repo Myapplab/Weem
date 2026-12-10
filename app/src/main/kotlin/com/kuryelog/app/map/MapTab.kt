@@ -75,6 +75,8 @@ data class MapTabState(
     val routeOpen: Boolean = false,
     /** S42: yalnız harita (haritaya dokunuş ya da elle hareket; MAP.md 6.3 (2)). */
     val mapOnly: Boolean = false,
+    /** S47 C1b: "Şimdi en iyi bekleme: …" önerisi (kazanç katmanı açık, vardiya açık, rota ve açık sipariş yok); null = şerit yok. Koordinat içermez. */
+    val earningsHint: String? = null,
 )
 
 /** Harita sekmesinin eylemleri; ekranı kuran (`MapScreen`) bağlar. Dolmayan yuvalar (A6.6–A6.9) boş kalır. */
@@ -203,6 +205,10 @@ fun MapTab(
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { SmartLocateButton(state.cameraMode, actions.onLocate, lang = lang) }
                     }
                     wrongWay()
+                    // S47 C1b: gün kartının üstünde tek satırlık "nerede beklemeli" şeridi; yalnız tam kipte.
+                    AnimatedVisibility(full && state.earningsHint != null) {
+                        state.earningsHint?.let { EarningsHintStrip(it) }
+                    }
                     AnimatedVisibility(full) {
                         // 1.7.1: gün kartı katlıyken rota düğmesi kartın sağında; açılınca kartın üstüne çıkar.
                         if (shiftCollapsed) {
@@ -228,6 +234,16 @@ fun MapTab(
                 }
             },
         )
+    }
+}
+
+/** Kazanç haritası önerisi (`earnings-hint`): tek satır, taşarsa kısalır; dokunulmaz (bilgi şeridi). */
+@Composable
+private fun EarningsHintStrip(text: String) {
+    val p = palette()
+    val shape = RoundedCornerShape(WeemRadius.card)
+    Surface(shape = shape, color = p.surface.color(), contentColor = p.text.color(), modifier = Modifier.fillMaxWidth().floating(shape).testTag("earnings-hint")) {
+        Text(text, style = WeemType.titleS, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WeemSpace.l, vertical = WeemSpace.m))
     }
 }
 

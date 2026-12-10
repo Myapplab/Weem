@@ -143,6 +143,7 @@ fun MapSettingsScreen(
         }
         MapDataSection(lang)
         ExternalPackSection(lang)
+        EarningsLayerSection(lang)
         MapsKeySection(lang)
         SettingsGroup(null, Modifier.padding(top = WeemSpace.xxl), dividerInset = 70.dp) {
             ListRow(ApiText.OPEN.get(lang), Modifier.testTag("open-api-settings"), icon = WeemIcons.Key, chevron = true, onClick = { api = true })

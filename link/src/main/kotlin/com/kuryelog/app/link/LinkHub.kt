@@ -3,6 +3,8 @@ package com.kuryelog.app.link
 import android.annotation.SuppressLint
 import android.content.Context
 import com.kuryelog.app.core.Store
+import com.kuryelog.app.core.Ticker
+import com.kuryelog.logic.core.SharedTicker
 import com.kuryelog.logic.core.FailureSink
 import com.kuryelog.logic.link.Fingerprint
 import com.kuryelog.logic.link.IdentityVault
@@ -17,9 +19,7 @@ import com.kuryelog.logic.link.PhoneBridge
 import com.kuryelog.logic.link.QrResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -47,7 +47,7 @@ object LinkHub {
     @Volatile private var app: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var runtime: LinkRuntime? = null
-    private var tickJob: Job? = null
+    private var tick: SharedTicker.Handle? = null
     /** Eşle son ölçülen saat farkı (`onClock`); yeni eşleşmede ve eşleşme kalkınca silinir. */
     @Volatile private var clockOffsetMs: Long? = null
 
@@ -183,12 +183,10 @@ object LinkHub {
             else -> Store.guarded(a, "link_start") { rt.start(role.listenOnly) } == true
         }
         LinkService.set(a, on)
-        tickJob?.cancel()
-        tickJob = if (b == null) null else scope.launch {
-            while (true) {
-                Store.guarded(a, "link_tick") { b.tick() }
-                delay(1_000)
-            }
+        // S47 A2: süreçteki ortak 1 sn'lik saat; eski döngü gibi önce hemen bir tik (fireNow), sonra saniyede bir.
+        tick?.cancel()
+        tick = if (b == null) null else Ticker.shared.register("link", fireNow = true, run = { scope.launch { it() } }) {
+            Store.guarded(a, "link_tick") { b.tick() }
         }
     }
 

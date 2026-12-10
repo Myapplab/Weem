@@ -166,6 +166,22 @@ fun RoadsSettingsSection(lang: Lang, onOpen: () -> Unit) {
 }
 
 /**
+ * S47 C1b: haritada "Kazanç haritası" katmanı (`MapSettings.showEarningsLayer`, varsayılan kapalı): geçmiş siparişlerden saat dilimine göre ₼/saat hücreleri ve vardiya açıkken
+ * "şimdi en iyi bekleme" şeridi. Hesap yalnız açıkken yapılır; 2 telefonda Receiver'da veri yoksa katman boş kalır (alt metinde yazar).
+ */
+@Composable
+fun EarningsLayerSection(lang: Lang) {
+    val ctx = LocalContext.current
+    val settings by MapSettingsRepo.settings(ctx).collectAsState()
+    SettingsGroup(null, Modifier.padding(top = WeemSpace.xxl), dividerInset = 70.dp) {
+        SwitchRow(
+            MapText.EARNINGS_LAYER.get(lang), settings.showEarningsLayer, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(showEarningsLayer = !it.showEarningsLayer) } } },
+            subtitle = MapText.EARNINGS_LAYER_SUB.get(lang), icon = WeemIcons.Map, tag = "earnings-layer",
+        )
+    }
+}
+
+/**
  * S47 B2a (K1): ikinci (harici) batarya kapasitesi (Wh; `MapSettings.externalPackWh`, varsayılan 468, 0 = yok say). Kalan enerji ve menzil (N5, Y9)
  * iç paket + harici yüzde × bu değer; kutu ve eşikler yalnız iç paketle kalır.
  */

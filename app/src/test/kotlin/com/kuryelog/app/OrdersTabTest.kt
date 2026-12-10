@@ -28,6 +28,8 @@ import com.kuryelog.logic.economics.EnergySegments
 import com.kuryelog.logic.economics.NetSettings
 import com.kuryelog.logic.economics.OfferScore
 import com.kuryelog.logic.economics.OfferScoreBook
+import com.kuryelog.logic.economics.insights.Insights
+import com.kuryelog.logic.economics.insights.LogInsightsSource
 import com.kuryelog.logic.orders.CourierRecords
 import com.kuryelog.logic.orders.LogOrdersSource
 import com.kuryelog.logic.orders.OfferState
@@ -187,6 +189,18 @@ class OrdersTabTest {
         reveal("08:59  Test Döner").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Teklif puanı: Uygulama 7 · Sen 8 (fark -1)").assertExists()
+    }
+
+    @Test fun insightsTabShowsTheEmptyStateAndPeriodControls() {
+        compose.setContent { WeemTheme(dark = false) { OrdersTab(Lang.TR, { source() }, { book }, { Insights(LogInsightsSource(source(), log, KuryelogPrefs.Memory()), Lang.TR) }) } }
+        compose.onNodeWithTag("orders-tab-insights").performScrollTo().performClick()
+        compose.waitForIdle()
+        reveal("Henüz yeterli kayıt yok")
+        compose.onNodeWithText("Hafta").assertExists()
+        compose.onNodeWithText("Ay").assertExists()
+        compose.onNodeWithTag("orders-tab-orders").performScrollTo().performClick()
+        compose.waitForIdle()
+        reveal("08:59  Test Döner")
     }
 
     @Test fun reportCardShowsNetAfterEnergyCostAndTheGoal() {

@@ -36,6 +36,9 @@ enum class ScooterUiText(override val tr: String, override val az: String) : Bil
     PACK_VISIBLE(" • ikinci batarya görünür (%%%s)", " • ikinci batareya görünür (%%%s)"),
     PACK_NONE(" • ikinci batarya bulunmadı", " • ikinci batareya tapılmadı"),
     PACK_WAITING(" • ikinci batarya bekleniyor", " • ikinci batareya gözlənilir"),
+    /** S47 B2b: harici paket 10 dk'dır okunmuyor (çıkarılmış olabilir). */
+    PACK_QUIET_NOTE("İkinci batarya okunmuyor · enerji ölçülmüyor. Çıkardıysan Ayarlar'dan unut",
+        "İkinci batareya oxunmur · enerji ölçülmür. Çıxarmısansa Ayarlardan unut"),
 
     // Gösterge (NB `DashboardView`).
     PANEL_DESC("Scooter paneli", "Skuter paneli"),
@@ -179,6 +182,12 @@ enum class ScooterUiText(override val tr: String, override val az: String) : Bil
     PROBE("Harici batarya taraması", "Xarici batareya axtarışı"),
     PROBE_ONCE("Bulunana kadar her bağlantıda aranır (salt okuma)", "Tapılana qədər hər qoşulmada axtarılır (yalnız oxuma)"),
     PROBE_FOUND("Bulunan kart: %s • her kayıtta okunur", "Tapılan kart: %s • hər qeyddə oxunur"),
+    FORGET("İkinci bataryayı unut", "İkinci batareyanı unut"),
+    FORGET_SUB("Çıkardıysan dokun; takınca kendiliğinden yeniden bulunur", "Çıxarmısansa toxun; taxanda özü yenidən tapılacaq"),
+    FORGET_TITLE("İkinci bataryayı unut", "İkinci batareyanı unut"),
+    FORGET_TEXT("Kayıtlı ikinci batarya kartı silinir. Batarya takılıysa sonraki bağlantıda kendiliğinden yeniden aranır ve bulunur.",
+        "Yadda saxlanmış ikinci batareya kartı silinir. Batareya taxılıbsa, növbəti qoşulmada özü yenidən axtarılıb tapılacaq."),
+    FORGET_GO("Evet, unut", "Bəli, unut"),
     KEY("Gelişmiş bağlantı anahtarı", "Qabaqcıl bağlantı açarı"),
     KEY_SUB("Kendi scooter'ının 16 bayt anahtarı", "Öz skuterinin 16 baytlıq açarı"),
     KEY_TITLE("Kendi scooter'ının bağlantı anahtarı", "Öz skuterinin bağlantı açarı"),

@@ -105,4 +105,29 @@ class NavControllerArrivalTest {
         assertNull(nav.state.value.reached)
         assertEquals(NavState.REACHED_KEEP_M, 250.0, 0.0)
     }
+
+    @Test
+    fun `S47 A2 ortak saat yuklemi varis karti 90 sn, oneri 15 sn, gun acikken tik gerekir`() {
+        assertFalse("bos durumda tik hicbir sey yapmaz", nav.tickNeeded)
+        arrive()
+        assertTrue(nav.tickNeeded)
+        clock.advance(89_000)
+        nav.tick()
+        assertTrue("kart 90 sn dolmadan kalir", nav.tickNeeded)
+        clock.advance(2_000)
+        nav.tick()
+        assertNull(nav.state.value.arrived)
+        assertFalse(nav.tickNeeded)
+
+        nav.debugSetState(nav.state.value.copy(suggestion = WrongWayEvent(77, "Tek yon", false)))
+        assertTrue(nav.tickNeeded)
+        nav.tick() // oneri zamani eski: 15 sn gecmis sayilir
+        assertNull(nav.state.value.suggestion)
+        assertFalse(nav.tickNeeded)
+
+        nav.setOrder(true, null)
+        assertTrue("gun acikken saatli izinler denetlenir", nav.tickNeeded)
+        nav.setOrder(false, null)
+        assertFalse(nav.tickNeeded)
+    }
 }
