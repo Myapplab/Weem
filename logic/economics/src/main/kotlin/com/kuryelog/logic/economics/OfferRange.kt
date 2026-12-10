@@ -38,6 +38,9 @@ class OfferRange(private val port: () -> RangePort, private val background: (() 
         )
     }
 
+    /** S47 C2: [offerId] için hesaplanmış bacaklar (hazır değilse null); konum → ev bacağı üst sınır içindir. */
+    fun legs(offerId: String): Legs? = synchronized(this) { legs[offerId] }
+
     /** Değerlendirmeyi yenileyen anahtar: bacaklar geldi mi ([ShadowMode.frame]). */
     fun key(offerId: String): Boolean = synchronized(this) { offerId in legs }
 

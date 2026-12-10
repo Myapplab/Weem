@@ -28,6 +28,10 @@ object OverlayText {
     private val TODAY = OwnLines.TODAY
     private val RANGE = OwnLines.RANGE
     private val HOME = OwnLines.HOME
+    private val RANGE_OK = OwnLines.RANGE_OK
+    private val RANGE_TIGHT = OwnLines.RANGE_TIGHT
+    private val BACK_HOME = OwnLines.BACK_HOME
+    private val TWO_PACKS = OwnLines.TWO_PACKS
     private val ORDERS = OwnLines.ORDERS
     private val PHASES: Map<TripPhase, Pair<String, String>> = TripPhase.values().associateWith { OwnLines.PHASES.getValue(it.name) }
 
@@ -51,8 +55,21 @@ object OverlayText {
         if (gross == null || commissionPct == null) null else gross * (1.0 - commissionPct / 100.0)
 
     /** N5 (A10.4e, MAP.md 10.6): under a pending offer whose v2 battery escape is not met, "Batarya yetmeyebilir · eve ~6.4 km". */
-    fun rangeWarning(homeKm: Double, tl: (String, String) -> String): String =
-        pick(RANGE, tl) + SEP + pick(HOME, tl) + " ~" + fixed(homeKm, 1) + " km"
+    fun rangeWarning(homeKm: Double, tl: (String, String) -> String, bound: Boolean = false, twoPacks: Boolean = false): String =
+        pick(RANGE, tl) + SEP + pick(HOME, tl) + (if (bound) " ≤" else " ~") + fixed(homeKm, 1) + " km" + packs(twoPacks, tl)
+
+    private fun packs(two: Boolean, tl: (String, String) -> String) = if (two) SEP + pick(TWO_PACKS, tl) else ""
+
+    /** S47 C2: "Menzil yeter · eve dönünce ~%38" (AZ "~38%"); [afterPct] bilinmiyorsa yalnız "Menzil yeter". */
+    fun rangeEnough(afterPct: Double?, twoPacks: Boolean, tl: (String, String) -> String): String {
+        val head = pick(RANGE_OK, tl)
+        val tail = afterPct?.let { v -> val n = fixed(v.coerceAtLeast(0.0), 0); SEP + tl("${BACK_HOME.first} ~%$n", "${BACK_HOME.second} ~$n%") } ?: ""
+        return head + tail + packs(twoPacks, tl)
+    }
+
+    /** S47 C2: "Menzil sınırda · eve ~6.4 km" ([bound]: "≤6.4 km", üst sınır). */
+    fun rangeTight(homeKm: Double, bound: Boolean, twoPacks: Boolean, tl: (String, String) -> String): String =
+        pick(RANGE_TIGHT, tl) + SEP + pick(HOME, tl) + (if (bound) " ≤" else " ~") + fixed(homeKm, 1) + " km" + packs(twoPacks, tl)
 
     /** An active trip: "Wolt · <restaurant|customer|Sipariş> · <phase>". */
     fun trip(platform: String, label: String?, phase: TripPhase, tl: (String, String) -> String): String =
@@ -79,12 +96,13 @@ object OverlayText {
      * even when it has several packages (online wins). [names] false for the overlay (K35).
      */
     fun badge(core: DeliveryCore, sessions: OnlineSessions, delivered: Int, names: Boolean, commission: (String) -> Double?,
-              platform: (String) -> String, tl: (String, String) -> String, rangeWarnKm: (OfferState) -> Double? = { null }): String {
+              platform: (String) -> String, tl: (String, String) -> String, rangeWarnKm: (OfferState) -> Double? = { null },
+              rangeLine: (OfferState) -> String? = { null }): String {
         // A pending offer also shows its net after the fleet commission ("Wolt · 3.94₼ · net 3.15₼ · <restaurant>"), only when one is set.
         // WEEM N5 (A10.4e): one line under it when the battery may not reach home after the offer.
         val lines = core.pending.values.flatMap { o ->
             listOfNotNull(offer(platform(o.pkg), o.data.gross, if (names) o.data.restaurant else null, net = net(o.data.gross, commission(o.pkg)), tl = tl),
-                rangeWarnKm(o)?.let { rangeWarning(it, tl) })
+                rangeLine(o) ?: rangeWarnKm(o)?.let { rangeWarning(it, tl) })
         } +
             core.trips.values.filter { it.active }.map {
                 if (names) trip(platform(it.pkg), it.pickups.lastOrNull()?.restaurant ?: it.customers[it.currentCustomer]?.details?.name, it.phase, tl)

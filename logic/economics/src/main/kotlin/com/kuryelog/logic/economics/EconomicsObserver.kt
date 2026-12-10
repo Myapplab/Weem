@@ -152,9 +152,11 @@ class EconomicsObserver(private val env: Env) : OrderObserver, OfferAnnotator {
     override fun annotate(offer: OfferState, summary: OfferSummary): OfferSummary {
         val entry = shadow.entry(offer.id)
         val score = entry?.takeIf { it.error == null }?.let { OfferScore.of(it.result, it.gross?.takeIf { g -> g.isFinite() } ?: offer.data.gross).value }
+        val check = rangeCheck(offer)
         return summary.copy(pickupZone = OfferSummary.Zone.of(EconomicsLogs.pickupZone(offer)),
             dropoffZone = OfferSummary.Zone.of(EconomicsLogs.dropoffZone(offer)), score = score,
-            netAzn = OverlayText.net(offer.data.gross, commissionSet(offer.pkg)), rangeWarnKm = rangeWarnKm(offer))
+            netAzn = OverlayText.net(offer.data.gross, commissionSet(offer.pkg)), rangeWarnKm = rangeWarnKm(offer),
+            rangeVerdict = check?.verdict?.key, rangeAfterPct = check?.afterPct)
     }
 
     /**
@@ -166,6 +168,26 @@ class EconomicsObserver(private val env: Env) : OrderObserver, OfferAnnotator {
         val e = shadow.entry(offer.id)?.takeIf { it.error == null && it.batteryEscapeNotMet } ?: return null
         return e.input?.optJSONObject("offer")?.takeIf { it.has("destToChargerKm") }?.optDouble("destToChargerKm")?.takeIf { it.isFinite() }
     }
+
+    /**
+     * S47 C2: teklif + iki batarya menzil kontrolü ([OfferRangeChecks]); yalnız gösterim. Ayar kapalıysa, değerlendirme ya da batarya yoksa null.
+     * Bırakış noktası kartta çözülemediyse eve km üst sınırdır (kartın km'si + konum → ev).
+     */
+    internal fun rangeCheck(offer: OfferState): OfferRangeCheck? {
+        if (!rangeOn()) return null
+        val e = shadow.entry(offer.id)?.takeIf { it.error == null } ?: return null
+        val b = runCatching { env.range.battery() }.getOrNull()
+        val ext = b?.externalWh ?: 0.0
+        val cap = b?.let { bb ->
+            val inner = bb.pct.takeIf { it > 0 }?.let { bb.wh / it * 100.0 }
+            val outer = if (ext > 0) bb.externalPct?.takeIf { it > 0 }?.let { ext / it * 100.0 } else 0.0
+            if (inner != null && outer != null) inner + outer else null
+        }
+        val whk = (e.input?.optJSONObject("vehicle")?.opt("whPerKm") as? Number)?.toDouble()
+        return OfferRangeChecks.of(e.rangeMargin, offer.data.km, range.legs(offer.id)?.fromHere?.km, cap, ext, whk)
+    }
+
+    override fun rangeLine(offer: OfferState, tl: (String, String) -> String): String? = rangeCheck(offer)?.let { OfferRangeChecks.line(it, tl) }
 
     private fun rangeOn() = env.prefs.getBoolean(KuryelogPrefs.RANGE_WARN, true)
 
