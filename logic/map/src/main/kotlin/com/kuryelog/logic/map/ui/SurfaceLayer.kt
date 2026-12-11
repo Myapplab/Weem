@@ -8,6 +8,7 @@ import com.kuryelog.logic.map.surface.SurfaceSummary
 class SurfaceLine(val key: String, val points: List<GeoPoint>, val rgb: Int, val alpha: Double, val width: Double, val dashed: Boolean)
 
 /**
+ * S48-6: özetler artık kesinleşmiş 5 m hücre kısımları (`QualityBook.summaries`); çizgi kısım boyunca, geçersiz ölçek (güven 0) çizilmez.
  * "Haritada yüzey renkleri" katmanı (YolGo `map_view.dart` `surfaceLines`/`surfaceColor`): yalnız sensörle ölçülmüş 50 m kesimler (tahmin ya da bütün cadde
  * değil). Her özet kendi yolunun (way) en yakın kenarına oturtulur ve ±yarım kesim çizilir; kalibre ve güvenli (güven ≥ 0,3) kesim düz ve kalın, öbürleri kesikli.
  */
@@ -30,7 +31,8 @@ object SurfaceLayerRules {
             val f1 = (hit.fraction + half).coerceIn(0.0, 1.0)
             val pts = g.geometry(hit.edge, f0, f1).map { GeoPoint(it.lat, it.lon) }
             if (pts.size < 2) continue
-            val sure = s.calibrated && s.confidence >= .3
+            // S48-6: kısımlar 3 geçişte kesinleşir; geçerli ölçekte (güven 1) düz ve kalın, kalibrasyon koşulu yok.
+            val sure = s.confidence >= .3
             out += SurfaceLine(s.key, pts, rgb(s.score), if (sure) 0.8 else 0.5, if (sure) 6.0 else 4.0, dashed = !sure)
         }
         return out

@@ -69,7 +69,7 @@ Kullanıcı prompta görev ya da yanıt ekleyebilir; ek yoksa "Şu an"daki sıra
 ## Commit ve CI
 
 - Commit: `feat:` `fix:` `perf:` `refactor:` `test:` `docs:` `build:` + ne değişti; bir mantıksal değişiklik = bir commit. Ara ve belge commit'lerine `[skip ci]` (PR'ın son commit'ine değil).
-- CI: PR'da test + lint (`.md`, `docs/`, `.claude/` hariç); APK yalnız `weem-v*` etiketi ya da elle (`apk.yml`). Actions dakikası kısıtlı (Myapplab ortak, `kurye_nav` ile; ayda 2.000 dk): testleri push'tan önce yerelde koş, APK'yı iş sonunda bir kez derlet.
+- CI: PR'da test + lint (`.md`, `docs/`, `.claude/` hariç); APK yalnız `weem-v*` etiketi ya da elle (`apk.yml`). Actions dakikası kısıtlı (Myapplab ortak, `kurye_nav` ile; ayda 2.000 dk): testleri push'tan önce yerelde koş, APK'yı iş sonunda bir kez derlet. PR CI debug testleri + lint + `.dev` derleme yapar; release/R8 yalnız `apk.yml`'de. Robolectric jar'ı Gradle indirir (`prepareRobolectricDeps`).
 
 ## Oturum sonu
 

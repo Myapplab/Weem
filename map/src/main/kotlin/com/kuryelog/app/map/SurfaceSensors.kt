@@ -38,11 +38,15 @@ internal class SurfaceSensors(private val app: Context, private val feed: Surfac
     fun stepsAvailable(): Boolean = sensors?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null &&
         (Build.VERSION.SDK_INT < 29 || app.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED)
 
+    /**
+     * Sensörleri açar/kapatır. [keepOffset]: kapanış S48-6 ölçüm kapısından (gün ve etap sürüyor): durağan sıfır ofseti korunur
+     * ([SurfaceFeed.suspend], sınır satırı yok); değilse bugünkü tam sıfırlama ([SurfaceFeed.reset]).
+     */
     @SuppressLint("MissingPermission")
     @Synchronized
-    fun setActive(on: Boolean) {
+    fun setActive(on: Boolean, keepOffset: Boolean = false) {
         if (on == active) return
-        if (!on) { stop(); return }
+        if (!on) { stop(keepOffset); return }
         if (sensors == null || locations == null || app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         val t = HandlerThread("weem-surface", Process.THREAD_PRIORITY_BACKGROUND).also { it.start() }
         thread = t
@@ -75,14 +79,14 @@ internal class SurfaceSensors(private val app: Context, private val feed: Surfac
     }
 
     @Synchronized
-    private fun stop() {
+    private fun stop(keepOffset: Boolean) {
         active = false
         handler?.removeCallbacksAndMessages(null)
         runCatching { sensors?.unregisterListener(this) }
         runCatching { locations?.removeUpdates(this) }
         thread?.quitSafely()
         thread = null; handler = null; acceleration = null
-        feed.reset()
+        if (keepOffset) feed.suspend() else feed.reset()
     }
 
     /** Duruşta örnekleme hızını düşürür/yükseltir ([SurfaceFeed.slowSampling] değişince). */

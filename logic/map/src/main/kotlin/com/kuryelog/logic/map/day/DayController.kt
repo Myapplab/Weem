@@ -17,7 +17,14 @@ data class DayToast(val text: String, val tone: DayTone = DayTone.GREEN)
 class DayStep(val events: List<DayEvent>, val save: Boolean, val toasts: List<DayToast>, val haptic: Boolean, val view: DayView)
 
 /** `:app`'e giden görünüm: gün durumu + ışık sayacı ([lightAt] ışık yeri). */
-class DayView(val state: DayState, val lightSinceMs: Long?, val lightAt: GeoPoint? = null)
+class DayView(val state: DayState, val lightSinceMs: Long?, val lightAt: GeoPoint? = null,
+              /** S48-13: günün toplam bahşişi (₼); bilinmiyorsa null (eski iletide yok). */
+              val tipsAzn: Double? = null,
+              /** S48-15: Wolt nakit bakiyesi (₼, + borç / − alacak), okunduğu an (ms) ve "bakiye sonrası" (net − borç); okuma yoksa null. */
+              val cashBalanceAzn: Double? = null, val cashBalanceAtMs: Long? = null, val cashAfterAzn: Double? = null) {
+    fun withTips(tips: Double?) = DayView(state, lightSinceMs, lightAt, tips, cashBalanceAzn, cashBalanceAtMs, cashAfterAzn)
+    fun withCash(balance: Double?, atMs: Long?, after: Double?) = DayView(state, lightSinceMs, lightAt, tipsAzn, balance, atMs, after)
+}
 
 /**
  * Saf gün durum makinesi (MAP.md 11.14, 11.17): girdiler fix, aşama okuması, vardiya, tık; komutlar `startDay`, `markLight`, `setDestination`…; yan etkiler (tercihler,
@@ -50,6 +57,13 @@ class DayController(private val prefs: MapPrefs, private val lang: () -> Lang) {
     }
 
     val view: DayView get() = DayView(engine.s, tracker.sinceMs, tracker.lightAt)
+
+    /** S48-11/16: eve dönüş ölçümü sürüyor ("Eve git" basıldı, eve varılmadı). */
+    val homeReturning: Boolean get() = engine.s.homeReturnAtMs != null
+
+    /** S48-12: teslim edilen [n]. siparişin bina noktası ([pointOf]); sipariş yoksa null. */
+    fun deliveredPoint(n: Int): GeoPoint? =
+        (engine.s.orders.lastOrNull { it.n == n } ?: lastDay?.orders?.lastOrNull { it.n == n })?.let { pointOf(it) }
 
     private val road: (Double, Double) -> RoadInfo = { lat, lon -> roads(lat, lon, latestAccuracy) }
 
@@ -239,6 +253,14 @@ class DayController(private val prefs: MapPrefs, private val lang: () -> Lang) {
     }
 
     companion object {
+        /** S48-12: müşteri hedefi (çözülmüş adres) → müşteriye varış noktası → null (çağıran son fix'e düşer). */
+        fun pointOf(o: OrderRec): GeoPoint? {
+            o.customerTarget?.let { return it }
+            val lat = o.custLat
+            val lon = o.custLon
+            return if (lat != null && lon != null) GeoPoint(lat, lon) else null
+        }
+
         const val DAY_KEY = "shift.v1"
         const val LAST_KEY = "shift.last"
         const val FOLLOW_KEY = "courier.follow.v1"

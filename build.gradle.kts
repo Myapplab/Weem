@@ -10,6 +10,8 @@ plugins {
 // Modül bağımlılıkları ve yön denetimi: gradle/module-graph.properties (logic/ ile aynı kaynak).
 apply(from = "gradle/module-graph.gradle.kts")
 
+
+
 subprojects {
     // S40: CI günlüğünde başarısız testin tam yığını (rapor yüklenmiyor; kısa özet nedeni göstermiyordu).
     tasks.withType<Test>().configureEach {

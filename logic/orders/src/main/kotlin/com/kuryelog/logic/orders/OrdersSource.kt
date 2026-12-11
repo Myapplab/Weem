@@ -35,6 +35,9 @@ interface OrdersSource {
     /** Araçlar → "<platform>: iptal gözlemi kaydet": yalnız istatistik notu, platformda işlem yapmaz. False: kaydedilemedi. */
     fun markCancellationObservation(pkg: String): Boolean = false
 
+    /** S48-4 E4: kabul zinciri satırları (son teklif; yalnız bugünün kayıtlarından); kayıt yoksa boş. */
+    fun chain(tl: (String, String) -> String): List<String> = emptyList()
+
     fun platformTotals(day: String): List<PlatformTotals.Total>
     fun platformHistoryRows(day: String): List<JSONObject>
     fun cashPendingRows(day: String): List<JSONObject>
@@ -59,6 +62,8 @@ interface OrdersSource {
     fun showCustomerCard(id: String): Boolean = false
     /** E4 (A4.1): sipariş kartının "Teklif puanı" satırı (`:economics` verir, `:app` bağlar); bağlı değilse ya da teklif yoksa null. */
     fun offerScoreLine(trip: TripRecord, tl: (String, String) -> String): String? = null
+    /** S47 C3b: sipariş kartının "Bu restoranda bekleme ort. N dk (M sipariş)" satırı (`:economics` verir, `:app` bağlar); örnek yetersizse ya da bağlı değilse null. */
+    fun restaurantHistoryLine(trip: TripRecord, tl: (String, String) -> String): String? = null
     /** N4/N8 (A4.2): günün gün sonu raporu kartı ve net'ten düşülen enerji maliyeti (`:economics` verir, `:app` bağlar); bağlı değilse null. [today] true = gün sürüyor ("şimdiye dek"). */
     fun daySummary(day: OrderHistory.Day, today: Boolean, tl: (String, String) -> String): DayNetSummary? = null
 }
@@ -117,6 +122,7 @@ class LogOrdersSource(
         val f = file(day, PlatformTotals.FILE)
         if (!f.exists()) emptyList() else f.useLines { PlatformTotals.latest(it.asIterable()) }
     } catch (e: Exception) { emptyList() }
+    override fun chain(tl: (String, String) -> String): List<String> = ChainStatus.lines(rows(today(), OrderFlow.ORDERS_FILE), rows(today(), EVENTS_FILE), tl)
     override fun platformHistoryRows(day: String) = rows(day, PlatformHistory.FILE)
     override fun cashPendingRows(day: String) = rows(day, CashPending.FILE)
     override fun pocketCashRows(day: String) = rows(day, PocketCash.FILE)

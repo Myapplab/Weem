@@ -62,6 +62,7 @@ Kaynak: Rawstats `rawstats` @ `6388c04` (salt okunur). Ayrı bir ekonomi şartna
 - Feed v1/v2 ve YolGo akışları yok (S7): `EconomicsLogs.feedOfferV2`, `courierState` dışa verilmez (yalnız gölge karar bağlamı); `OfferFeedContract.restartedAtMs` yerine `OrderFlow.restartedAtMs`.
 - `EconomicsLogs.weather`: Kotlin'in modül dışı akıllı dönüşüm kuralı için `w.rainMm!!` (davranış aynı).
 - Hız: `LogStore.Loc.speedMs` (A4.1'de eklendi; Rawstats `Location.hasSpeed()/speed`), `courierState.speedKmh` = m/s × 3,6; fix'in hızı yoksa null.
+- **S47 B2a — ikinci batarya:** `state.scooter.extraWh` (WEEM eki; `ShadowEvaluator.Range.extraWh`, yalnız `blePct` varken yazılır) `availableWh`'ın `ble_fresh` dalına eklenir; `estimatorWh` çağıran tarafta zaten iki paketin toplamı. Anahtar yokken sonuç ref.py ile bit bit aynı (golden testler değişmedi; `SecondBatteryEconomicsTest`). C2 için saf yardımcılar: `EconomicsV2.escapeNeedWh` (`hardBlocks` kuralının aynısı) ve `ShadowMode.Entry.rangeMargin` (`availableWh`, kaynak, iş Wh'ı, eve km, gereken Wh).
 - Hava `WeatherPort.current()` → `OfferWeather.from` (ORDERS.md 12); A6'ya kadar `NONE`.
 - Tercih okuma: `KuryelogPrefs.Values`'ta `contains` yok; `commission` sorusu `getFloat(k, NaN)` ile (OrderFlow ile aynı).
 - `OrderObserver`'a iki kanca (`restored`, `clicked`) ve `frame`'e `now` eklendi: Rawstats'ta bu adımlar `OrderTracker`'ın içindeydi; WEEM'de `:orders` `:economics`'i görmediği için kanca oldu (yer ve sıra aynı).

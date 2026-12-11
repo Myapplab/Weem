@@ -1,6 +1,7 @@
 package com.kuryelog.logic.orders
 
 import com.kuryelog.logic.capture.CaptureSink
+import com.kuryelog.logic.capture.ScreenNode
 import com.kuryelog.logic.capture.CourierObservation
 import com.kuryelog.logic.capture.CourierParser
 import com.kuryelog.logic.capture.DeliveryDetails
@@ -15,6 +16,8 @@ import com.kuryelog.logic.core.LogStore
 import com.kuryelog.logic.core.LogTime
 import com.kuryelog.logic.core.ManualSessionPolicy
 import com.kuryelog.logic.core.NavKind
+import com.kuryelog.logic.core.NavOrigin
+import com.kuryelog.logic.core.NavTarget
 import com.kuryelog.logic.core.OfferSummary
 import com.kuryelog.logic.core.RouteStatus
 import com.kuryelog.logic.core.ScooterBridge
@@ -61,6 +64,10 @@ interface OfferAnnotator {
     fun annotate(offer: OfferState, summary: OfferSummary): OfferSummary = summary
     /** N5 (A10.4e): bırakış → ev km, teklif sonrası batarya eve yetmeyebilirse (rozetin uyarı satırı); yoksa null. */
     fun rangeWarnKm(offer: OfferState): Double? = null
+    /** S47 C2: teklif + iki batarya menzil kontrolü, rozetin teklif satırı altındaki tek satır; yoksa null (eski [rangeWarnKm] satırı sürer). Yalnız gösterim. */
+    fun rangeLine(offer: OfferState, tl: (String, String) -> String): String? = null
+    /** S47 C3b: yalnız yavaş restoranda "Restoran yavaş · ort. 11 dk" (restoran adı yok); yoksa null. Yalnız gösterim. */
+    fun pickupWaitLine(offer: OfferState, tl: (String, String) -> String): String? = null
 
     object NONE : OfferAnnotator
 }
@@ -93,12 +100,21 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         fun tl(tr: String, az: String): String = tr
         /** Android `Geocoder.getFromLocationName(adres, 3)` ilk koordinatlı sonuç, arka planda; [done] kilit altında çağrılmaz. */
         fun geocode(address: String, done: (DoubleArray?) -> Unit) {}
+        /** S48-4 E2: ağsız yerel çözüm (adresteki Plus Code ya da koordinat; `:app` bağlar), yoksa null; [geocode]'dan önce denenir. */
+        fun localCoordinate(address: String): DoubleArray? = null
+        /** S48-4 E1: sipariş rotası ([OrderRoute]) açılır; Android tarafı ana iş parçacığında rota açma yoluna iletir (tek telefonda yerel, iki telefonda Provider yolu). */
+        fun openRoute(target: NavTarget) {}
+        /** S48-5: taze scooter hızı (km/sa, `:scooter` verirse; yürüyüş algısı sürerken titreşimi elemek için), yoksa null. */
+        fun scooterKmh(): Double? = null
         /** K32: nakit bahşiş sorusu (`CashTipPrompt.ask`, Android). */
         fun askCashTip(trip: TripRecord) {}
         /** M15: yeni vardiyanın başında "Şu an cebinde ne kadar nakit var?" (`PocketCashPrompt.ask`, Android); cevap [recordPocketCash]'e gelir. */
         fun askPocketCash(shiftStartMs: Long) {}
         /** E14/E16: bildirim 12 (`DeliveryReminder.notify`, Android); [update] true = sessiz güncelleme. Pencereler [reminder]'ı okur. */
         fun notifyReminder(reminder: Reminder, update: Boolean = false) {}
+        /** S48-8: ses kaydı kuralına giden sipariş olayı ([com.kuryelog.logic.orders.audio.AudioRule.EVENTS]) ve varışta mekânın koordinatı
+         *  ([lat]/[lon], bilinmiyorsa null). Kilit altında çağrılır: Android tarafı işi kendi iş parçacığına bırakır. */
+        fun audioEvent(e: CoreEvent, lat: Double?, lon: Double?) {}
     }
 
     val core = DeliveryCore()
@@ -108,6 +124,10 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     @Volatile private var navSummary: String? = null
     @Volatile private var navSummaryAt = 0L
     private val restaurantCoords = HashMap<String, DoubleArray>()
+    /** S48-5: yürüyüşle varış (adım zamanları [steps] ile gelir; kural yalnız hedefe ≤ 50 m iken kurulur, [walkArmed]). */
+    private val walk = WalkArrival()
+    /** S48-4 E1: siparişten rota kuralı (açılmış aşamalar bellekte). */
+    private val orderRoute = OrderRoute()
     /** D9: the shift's GPS fixes for Wolt restaurant arrivals (memory only). */
     private val venues = VenueArrival()
     /** D9 + E8: the navigation target of the pickup first, the address geocode after it. */
@@ -251,16 +271,31 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** Rawstats `GpsService`: yeni vardiyada cep nakdi sorusu (M15, bildirim 4901) ve CASH PENDING başı (M17); bitişte CASH PENDING sonu. */
     val cashPendingHooks: ShiftMachine.Hooks = object : ShiftMachine.Hooks {
         override fun onNewShift(nowMs: Long, reason: String) {
+            pocketShiftStart = nowMs; pocketReminded = false
             try { env.askPocketCash(nowMs) } catch (e: Exception) { failure("shift_start", e) }
             runCatching { cashPendingShift(CashPending.SHIFT_START, nowMs, nowMs) }
         }
-        override fun onEnd(startMs: Long, nowMs: Long, reason: String) { runCatching { cashPendingShift(CashPending.SHIFT_END, startMs, nowMs) } }
+        override fun onEnd(startMs: Long, nowMs: Long, reason: String) { pocketShiftStart = null; runCatching { cashPendingShift(CashPending.SHIFT_END, startMs, nowMs) } }
+    }
+
+    /** S48-14: the shift whose pocket-cash question is open for the one 10-minute reminder ([PocketCashReminder]); null = none. */
+    private var pocketShiftStart: Long? = null
+    private var pocketReminded = false
+    private fun pocketReminderCheck(now: Long) {
+        val start = pocketShiftStart ?: return
+        if (pocketReminded || now - start < PocketCashReminder.DELAY_MS) return
+        val answered = PocketCash.latest(pocketCashRows(day(start)), start) != null
+        when (PocketCashReminder.decide(start, now, answered, pocketReminded, true)) {
+            PocketCashReminder.Action.REMIND -> { pocketReminded = true; try { env.askPocketCash(start) } catch (e: Exception) { failure("pocket_cash_reminder", e) } }
+            PocketCashReminder.Action.CANCEL -> pocketShiftStart = null
+            PocketCashReminder.Action.WAIT -> {}
+        }
     }
 
     // ------------------------------------------------------------------ CaptureSink (ORDERS.md 4.3; CAPTURE.md 7.1)
     override fun onScreen(pkg: String, texts: List<String>, actions: List<String>, at: Long, source: String,
-                          spinner: Boolean, checked: Boolean?, parsed: CourierObservation) =
-        onScreen(pkg, texts, actions, at, source, parsed.complete, spinner, parsed, checked)
+                          spinner: Boolean, checked: Boolean?, parsed: CourierObservation, nodes: List<ScreenNode>) =
+        onScreen(pkg, texts, actions, at, source, parsed.complete, spinner, parsed, checked, nodes)
     override fun onClick(pkg: String, label: String, at: Long) = click(pkg, label, at)
     override fun onNotification(pkg: String, text: String, at: Long) = notification(pkg, text, at)
     override fun onNavigation(lines: List<String>, at: Long) = navigationText(lines, at)
@@ -268,7 +303,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     /** [parsed]: the caller's own [CourierParser.parse] of this very frame (`:capture` parses it first); the parser is pure, so it is reused. */
     @Synchronized fun onScreen(pkg: String, texts: List<String>, actions: List<String>, now: Long, source: String = "accessibility", complete: Boolean = true,
-                               spinner: Boolean = false, parsed: CourierObservation? = null, checked: Boolean? = null) {
+                               spinner: Boolean = false, parsed: CourierObservation? = null, checked: Boolean? = null, nodes: List<ScreenNode> = emptyList()) {
         if (!canRecordScreen()) return
         init()
         seen[pkg] = now
@@ -286,6 +321,8 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             .let { if (spinner) it.copy(deliverSpinner = true) else it }
             .let { CashPayment.attach(it, CashPayment.parse(pkg, texts, checked)) }
         PlatformTotals.fromStats(o)?.let { platformTotals(listOf(it), now) }
+        // S48-9C: son Wolt erişilebilirlik karesi (düğüm kutuları yalnız bellekte) müşteri bilgisini açma kuralına.
+        if (pkg in CourierParser.WOLT && source == "accessibility") woltFrame = CustomerInfoOpener.Frame.of(o, nodes, now)
         // D21: while an offer card is on screen the badge moves off Wolt's Decline (top right) and Accept/card (bottom).
         if (o.stage == ScreenStage.OFFER) offerVisibleUntil = now + OFFER_VISIBLE_MS
         else if (o.complete && o.stage != ScreenStage.UNKNOWN) offerVisibleUntil = 0L
@@ -474,6 +511,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             if (trip != null && e.type in ORDER_ENDS) { core.closeEnergy(trip); env.scooter.orderDone(trip.id, e.at); if (!trip.active) tripEnds[trip.id] = e.at }
             val j = JSONObject().put("t", env.log.ts(e.at)).put("type", e.type).put("pkg", e.pkg).put("offer_id", e.offerId).put("id", e.tripId).put("reason", e.reason)
                 .put("session_id", trip?.sessionId ?: core.pending[e.pkg]?.takeIf { it.id == e.offerId }?.sessionId ?: sessions.currentId(e.pkg))
+            e.tapAt?.let { j.put("tap_at", env.log.ts(it)) }
             trip?.let { j.put("record", RecordJson.trip(it)); j.put("gross", it.gross); j.put("net", it.net); j.put("total_min", it.actualMinutes); j.put("wait_min", it.waitMinutes); j.put("km", it.distanceM / 1000); j.put("restaurant", it.pickups.firstOrNull()?.restaurant) }
             core.pending[e.pkg]?.takeIf { it.id == e.offerId }?.let { j.put("offer", RecordJson.offer(it)); env.db.saveOffer(RecordJson.offer(it)) }
             if (e.offerId != null && e.type != "offer") {
@@ -484,11 +522,21 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
             if (e.type == "offer") { offerCount++; lastOfferAt = e.at; seenOffers[e.pkg] = (seenOffers[e.pkg] ?: 0) + 1 }
             env.log.locJson()?.let { j.put("loc", it) }; j.put("phone_battery_pct", env.phoneBattery())
             env.log.append(ORDERS_FILE, j.toString())
+            if (e.type in com.kuryelog.logic.orders.audio.AudioRule.EVENTS) audioEvent(e, trip)
             // K32: a delivered cash order (real or K34-inferred) asks how much cash was received, once per trip (no answer yet): an
             // unverified delivery's later real signal or Finances cash row (D3) does not ask again.
             if ((e.type == "delivered" || e.type == "delivered_inferred") && trip != null && CashTips.shouldAsk(trip) && cashTipFor(trip) == null &&
                 cashAsked.add(trip.id)) runCatching { env.askCashTip(trip) }
         }
+    }
+    /** S48-8: varış olayında mekânın (restoran: açık alış; müşteri: şimdiki müşteri) koordinatı ile ses kuralına; hata akışı bozmaz. */
+    private fun audioEvent(e: CoreEvent, trip: TripRecord?) = runCatching {
+        val place = when (e.type) {
+            com.kuryelog.logic.orders.audio.AudioRule.RESTAURANT_ARRIVED -> trip?.let { t -> t.pickups.indexOfLast { it.pickedAt == null }.takeIf { it >= 0 }?.let { venueOf(t, it) } }
+            com.kuryelog.logic.orders.audio.AudioRule.CUSTOMER_ARRIVED -> trip?.let { t -> t.customers[t.currentCustomer]?.let { customerCoord(t, it) } }
+            else -> null
+        }
+        env.audioEvent(e, place?.lat, place?.lon)
     }
     /** K32: trips whose cash question was posted by this process (memory only; after a restart it may be asked once more). */
     private val cashAsked = HashSet<String>()
@@ -529,7 +577,11 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** WEEM (ORDERS.md 4.6): YolGo akışlarının duyurusu yok; [offers]/[stages] okuyanlar her an tazesini alır. */
     @Synchronized fun tick(now: Long) {
         if (!shiftOn() || !core.running) { reminder = null; return }
+        pocketReminderCheck(now)
+        core.acceptTimeouts(now).takeIf { it.isNotEmpty() }?.let { process(it); persist(true) }
         bindNavTarget(now)
+        openOrderRoutes(now)
+        dropoffMeasure(now)
         val l = env.log.lastLocation
         // WEEM: Loc'ta `hasAccuracy` yok; Android bilinmeyen doğruluğu 0 verir, gerçek fix hep > 0 (ORDERS.md 16.1).
         val acc = l?.accM?.takeIf { it > 0.0 }
@@ -617,9 +669,102 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     }
     /** First line of the restaurant card and notification: the E15 ready counter ([Readiness.headline]: minutes left, time up, ready). */
     private fun readiness(p: PickupRecord, now: Long): String = Readiness.headline(Readiness.of(p, now)) { tr, az -> tl(tr, az) }
+    /** S48-9B: müşteri bilgi kartının girdisi: [key] sipariş:müşteri, [info] ad ve telefonsuz alanlar, [remainingM] müşteriye kalan rota (yoksa kuş uçuşu; varıldıysa 0),
+     *  [speedKmh] taze konumun hızı (konum yok ya da bayatsa [UNKNOWN_MOVING_KMH]: duruyor sayılmaz). */
+    data class DropoffView(val key: String, val info: DropoffCard.Info, val remainingM: Double?, val speedKmh: Double?)
+
+    /** S48-9B: vardiyadaki müşteri aşamasındaki siparişlerin en yakın müşterisi; teslim edilince ya da aşama bitince null (kart kapanır). */
+    @Synchronized fun dropoff(now: Long): DropoffView? {
+        if (!shiftOn() || !core.running) return null
+        val l = env.log.lastLocation
+        val acc = l?.accM?.takeIf { it > 0.0 }
+        val speed = l?.takeIf { now - it.atMs in 0..DROPOFF_FIX_MAX_AGE_MS }?.let { (it.speedMs ?: 0.0) * 3.6 } ?: UNKNOWN_MOVING_KMH
+        var best: DropoffView? = null
+        for (t in core.trips.values.filter { it.active && (it.phase == TripPhase.TO_CUSTOMER || it.phase == TripPhase.AT_CUSTOMER) }) {
+            val c = t.customers[t.currentCustomer] ?: continue
+            if (c.deliveredAt != null) continue
+            val leg = CustomerCard.routeFor(route, legStart(t), now)
+            val target = leg?.let { route?.target }
+            val straight = l?.let { CustomerCard.straight(it.atMs, it.lat, it.lon, acc, target?.lat ?: c.lat, target?.lon ?: c.lon, now) }
+            val remaining = if (t.phase == TripPhase.AT_CUSTOMER || c.arrivedAt != null) 0.0 else leg?.remainingM ?: straight
+            val v = DropoffView("${t.id}:${c.id}", DropoffCard.Info.of(c.details), remaining, speed)
+            if (best == null || (v.remainingM ?: Double.MAX_VALUE) < (best.remainingM ?: Double.MAX_VALUE)) best = v
+        }
+        return best
+    }
+    private val infoOpener = CustomerInfoOpener()
+    private var woltFrame: CustomerInfoOpener.Frame? = null
+    /**
+     * S48-9C: müşteri bilgisini açma kuralının bir adımı (Android ev sahibi her saniye; [CustomerInfoOpener]). Ayar kapalıysa hiçbir şey.
+     * Android'den: [atLight] ışıkta bekleniyor, [singlePhone] 2 telefon modu kapalı, [weemFront] WEEM önde ve ekran açık/kilitsiz,
+     * [touchReady] dokunma servisi hazır, ekran boyutu. Her eylem `events.jsonl`'a içeriksiz yazılır (sipariş no, neden, mesafe).
+     */
+    @Synchronized fun customerInfoStep(now: Long, atLight: Boolean, singlePhone: Boolean, weemFront: Boolean, touchReady: Boolean,
+                                       screenW: Int = 0, screenH: Int = 0): CustomerInfoOpener.Action {
+        val enabled = env.prefs.getBoolean(CustomerInfoOpener.KEY, false)
+        val v = if (enabled) dropoff(now) else null
+        val a = infoOpener.step(now, CustomerInfoOpener.Input(enabled, env.prefs.getBoolean(CustomerInfoOpener.RETURN_KEY, true), singlePhone,
+            v?.key, v?.remainingM, atLight, v?.speedKmh?.takeIf { it < UNKNOWN_MOVING_KMH }, weemFront, woltFrame, touchReady, screenW, screenH))
+        if (a.kind == CustomerInfoOpener.Kind.NONE || v == null) return a
+        val j = JSONObject().put("trip", v.key.substringBefore(':')).put("reason", a.reason)
+        when (a.kind) {
+            CustomerInfoOpener.Kind.BRING_WOLT -> env.log.event("customer_info_open", j.put("remaining_m", v.remainingM?.toInt() ?: -1).put("light", atLight))
+            CustomerInfoOpener.Kind.TAP -> env.log.event("customer_info_tap", j.put("gesture", "tap").put("target", a.label))
+            CustomerInfoOpener.Kind.SCROLL_UP -> env.log.event("customer_info_tap", j.put("gesture", "scroll"))
+            CustomerInfoOpener.Kind.RETURN_WEEM -> env.log.event("customer_info_return", j)
+            else -> env.log.event("customer_info_skip", j)
+        }
+        return a
+    }
+    /** S48-9C: Android eylemi uygulayamadı (Wolt açılamadı, dokunuş verilemedi…): içeriksiz kayıt. */
+    @Synchronized fun customerInfoFailed(reason: String) { env.log.event("customer_info_skip", JSONObject().put("reason", reason)) }
+    private val dropoffLogged = HashSet<String>()
+    /** S48-9B ölçüm (içeriksiz): müşteriye eşik mesafesine girince teslim başına bir kez, 500 m'de not var mıydı / kısaltılmış mıydı / alanlar dolu muydu (evet-hayır ve sayı). */
+    private fun dropoffMeasure(now: Long) {
+        val v = dropoff(now) ?: return
+        val m = DropoffCard.thresholdM(env.prefs.getInt(DropoffCard.KEY, DropoffCard.DEFAULT_M))
+        if (v.remainingM == null || v.remainingM > m || !dropoffLogged.add(v.key)) return
+        env.log.event("dropoff_info", JSONObject().put("trip", v.key.substringBefore(':')).put("threshold_m", m).put("has_note", v.info.hasNote)
+            .put("note_truncated", v.info.noteTruncated).put("has_address_details", !v.info.addressDetails.isNullOrBlank()).put("check_id", v.info.checkId)
+            .put("fields_filled", v.info.fieldsFilled).put("fields_total", 5))
+    }
+    /** S48-4 E2: restoran koordinatı: önce yerel çözüm (Plus Code), sonra Android `Geocoder`; konuma 50 km'den uzak sonuç reddedilir; olay kaydı koordinatsız. */
     private fun resolveRestaurant(key: String, address: String) {
         if (!geocodes.add("restaurant:$key:$address")) return
-        env.geocode(address) { result -> if (result != null) synchronized(this) { restaurantCoords[key] = doubleArrayOf(result[0], result[1]) } }
+        val tripId = key.substringBeforeLast(':'); val pickup = key.substringAfterLast(':').toIntOrNull() ?: 0
+        val done = { result: DoubleArray?, source: String -> synchronized(this) {
+            val here = env.log.lastLocation
+            val far = result != null && here != null && VenueArrival.metres(here.lat, here.lon, result[0], result[1]) >= OrderRoute.MAX_M
+            if (result != null && !far) {
+                restaurantCoords[key] = doubleArrayOf(result[0], result[1])
+                env.log.event("restaurant_coordinate", JSONObject().put("trip", tripId).put("pickup", pickup).put("source", source))
+            } else env.log.event("restaurant_coordinate_unavailable", JSONObject().put("trip", tripId).put("pickup", pickup).put("reason", if (far) "too_far" else "not_found"))
+        } }
+        val local = runCatching { env.localCoordinate(address) }.getOrNull()
+        if (local != null) done(local, "plus_code") else env.geocode(address) { done(it, "geocoder") }
+    }
+    /** S48-4 E1: kabul edilmiş siparişin restoranı (alıştan önce), alıştan sonra müşterisi için rota isteği ([OrderRoute]); Navigate kazanır. */
+    private fun openOrderRoutes(now: Long) {
+        val l = env.log.lastLocation ?: return
+        val cands = ArrayList<OrderRoute.Candidate>()
+        val target = route?.freshTarget(now)?.takeIf { it.origin == NavOrigin.INTENT }
+        for (t in core.trips.values.filter { it.active }.sortedBy { it.acceptedAt }) {
+            if (t.phase == TripPhase.TO_RESTAURANT) {
+                val i = t.pickups.indexOfFirst { it.pickedAt == null }; if (i < 0) continue
+                val key = "${t.id}:$i"; val g = restaurantCoords[key] ?: continue
+                val intent = navVenues.containsKey(key) || target?.let { it.kind != NavKind.CUSTOMER && it.requestedAtMs >= VenueArrival.from(t, i) } == true
+                cands += OrderRoute.restaurant(t, i, g[0], g[1], intent)
+            } else if (t.phase == TripPhase.TO_CUSTOMER) {
+                val c = t.customers[t.currentCustomer]?.takeIf { it.deliveredAt == null } ?: continue
+                val la = c.lat ?: continue; val lo = c.lon ?: continue
+                val intent = target?.let { it.kind != NavKind.RESTAURANT && it.requestedAtMs >= (legStart(t) ?: t.acceptedAt) } == true
+                cands += OrderRoute.customer(t, c, la, lo, intent) { tr, az -> tl(tr, az) }
+            }
+        }
+        if (cands.isEmpty()) return
+        val req = orderRoute.next(cands, route, l.lat to l.lon, now) { java.util.UUID.randomUUID().toString() } ?: return
+        env.log.event("order_route_open", JSONObject().put("trip", req.tripId).put("stage", req.target.kind.key).put("source", "order"))
+        try { env.openRoute(req.target) } catch (e: Exception) { failure("order_route", e) }
     }
     private fun resolve(tripId: String, customerId: String, address: String) {
         val key = "$tripId:$customerId:$address"; if (!geocodes.add(key)) return
@@ -650,10 +795,17 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         val age = (env.clock.monoMs() - fix.elapsedMs).coerceAtLeast(0)
         venues.add(VenueArrival.Fix(now - age, fix.lat, fix.lon, if (fix.hasAccuracy) fix.accuracy.toDouble() else null, speedMps?.let { it * 3.6 }))
         // M19: the customer arrival from the same fix.
-        val events = (venues.live(core, ::venueOf, now, ::navOf) + venues.customers(core, ::customerCoord, now, ::customerNavOf)).takeIf { it.isNotEmpty() } ?: return
+        val base = venues.live(core, ::venueOf, now, ::navOf) + venues.customers(core, ::customerCoord, now, ::customerNavOf)
+        // S48-5: yürüyüşle varış en sonda (ilk gelen varış kalır; yalnız bekleme varışını düzeltir).
+        val walked = walk.arrivals(core, fix, now - age, speedMps?.let { it * 3.6 }, env.scooterKmh(), now, ::venueOf, ::navOf, ::customerCoord, ::customerNavOf)
+        val events = (base + walked).takeIf { it.isNotEmpty() } ?: return
         env.observer.events(now, events, emptyMap(), core, sessions.openSessions(), idleUpdate = false)
         process(events); persist(true)
     }
+    /** S48-5: Android adım sensörünün bir adımı ([atMs] duvar saatinde). Yalnız [walkArmed] iken dinlenir. */
+    @Synchronized fun steps(atMs: Long) { walk.detector.step(atMs) }
+    /** S48-5: hedefe ≤ 50 m kalındı (yürüyüş kuralı kurulu): adım sensörü yalnız o zaman açılır. */
+    @Synchronized fun walkArmed(): Boolean = walk.armed
     /** E8: the navigation state (WEEM `NavPort.route`; Rawstats `YolGoNavReader`), kept in memory. */
     @Synchronized fun navigation(state: RouteStatus?, now: Long) {
         if (!shiftOn() || !core.running) return
@@ -803,6 +955,14 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         }
         return row
     }
+    /** S48-2: a Wolt/Bolt online session is open (offer dataset recording follows it even when no shift is open). */
+    @Synchronized fun platformOnline(): Boolean = sessions.openSessions().isNotEmpty()
+    /** S48-13: tips (₼) of the delivered orders accepted since [startMs] (the map day card's "Bahşiş bugün"); 0 when none. */
+    @Synchronized fun tipsSince(startMs: Long): Double {
+        init()
+        return java.math.BigDecimal.valueOf(core.trips.values.filter { it.acceptedAt >= startMs && it.countsAsDelivered }.sumOf { it.tip })
+            .setScale(2, java.math.RoundingMode.HALF_EVEN).toDouble()
+    }
     fun platform(pkg: String) = if (pkg.contains("wolt", true)) "Wolt" else if (pkg.contains("bolt", true) || pkg.contains("mtakso", true)) "Bolt Food" else pkg.substringAfterLast('.')
     /** `commission:<pkg>`, else the global `commission` (Float, %); 0 when neither is set. */
     fun commission(pkg: String? = null): Double = env.prefs.let { p -> p.getFloat(if (pkg == null) "commission" else "commission:$pkg", p.getFloat("commission", 0f)).toDouble() }
@@ -832,7 +992,7 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
     /** [names]: the home page keeps restaurant/customer names; the overlay badge (K35) shows only the status. */
     @Synchronized fun badgeLines(names: Boolean = true): String {
         init()
-        return OverlayText.badge(core, sessions, deliveredToday(), names, ::commissionSet, ::platform, ::tl, env.annotator::rangeWarnKm)
+        return OverlayText.badge(core, sessions, deliveredToday(), names, ::commissionSet, ::platform, ::tl, env.annotator::rangeWarnKm, { o -> env.annotator.pickupWaitLine(o, ::tl) }) { o -> env.annotator.rangeLine(o, ::tl) }
     }
     /** [Stats.delivered] alone, for the K35 badge every 500 ms: without the SQL count, the shift minutes and the money sums. */
     private fun deliveredToday(): Int {
@@ -851,6 +1011,21 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
         if (core.running) core.pending.values.filter { OfferSummaries.exportable(it, now, restartedAtMs) }.take(OfferSummaries.MAX_OFFERS) else emptyList()
     /** WEEM `OrderEvents.stages` (E8). */
     @Synchronized fun stages(now: Long = now()) = OrderStages.of(core.trips.values, { tripEnds[it] }, now)
+
+    /** S48-11 siparişler arası kayıt için anlık okuma (davranış değişmez): açık sipariş, çevrimiçi platformlar, Wolt boost %, son biten sipariş, açık siparişin teklifi, kümülatif teklif sayısı. */
+    data class BetweenProbe(val busy: Boolean, val online: Set<String>, val boostPct: Double?, val lastEnded: com.kuryelog.logic.orders.dataset.BetweenOrders.Ended?,
+                            val accepted: OfferState?, val offersSeen: Map<String, Int>)
+
+    @Synchronized fun betweenProbe(now: Long = now()): BetweenProbe {
+        val online = sessions.openSessions().mapNotNull { Platforms.of(it.pkg) }.toSet()
+        val boost = CourierParser.WOLT.mapNotNull { boosts.currentPct(it, now) }.maxOrNull()
+        val ended = stages(now).trips.filter { !it.active && it.outcome != null && it.endedAtMs != null }.maxByOrNull { it.endedAtMs!! }
+            ?.let { com.kuryelog.logic.orders.dataset.BetweenOrders.Ended(it.outcome!!.key, it.endedAtMs!!, Platforms.of(it.platformPackage)) }
+        val accepted = core.trips.values.filter { it.active }.maxByOrNull { it.acceptedAt }?.offer?.copy()
+        val seen = HashMap<String, Int>()
+        for ((pkg, n) in seenOffers) Platforms.of(pkg)?.let { seen[it] = (seen[it] ?: 0) + n }
+        return BetweenProbe(hasOpenOrder(), online, boost, ended, accepted, seen)
+    }
 
     @Synchronized fun reloadImportedStats() {
         init(); endedShifts.clear(); rebuildRecords()
@@ -875,6 +1050,9 @@ class OrderFlow(private val env: Env) : CaptureSink, ShiftMachine.Hooks {
 
     companion object {
         const val OFFER_VISIBLE_MS = 2_500L
+        /** S48-9B: kartın hızı için konum bu kadar taze olmalı; yoksa ya da bayatsa hız [UNKNOWN_MOVING_KMH] (duruyor sayılmaz). */
+        const val DROPOFF_FIX_MAX_AGE_MS = 10_000L
+        const val UNKNOWN_MOVING_KMH = 99.0
         const val NOTIFY_TO_CARD_MS = 30_000L
         const val PHONE_WINDOW_MS = 60_000L
         const val OPEN_SESSIONS = "onlineSessions.v1"

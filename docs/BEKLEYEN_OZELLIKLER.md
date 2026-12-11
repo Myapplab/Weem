@@ -14,3 +14,24 @@ Kullanıcı kararı (17 Ekim 2026): bu özellikler WEEM 1.0'da **yok**. WEEM tam
 **Çıkarılan:** N9 Bakım hatırlatıcı (scooter km'sine göre lastik, fren, servis) — kullanıcı kararı, yazılmayacak.
 
 Kullanıcı yeni bir "sonra" isteği verirse bu tabloya eklenir.
+
+**S48 istekleri (10 Aralık 2026, kullanıcı; plan yazılmadı, kullanıcı gece çalıştırmak istiyor):**
+
+| No | Özellik | Ne yapar | Not |
+|---|---|---|---|
+| S48-1 | Otomatik kabul | Seçilen bölgelerdeki Wolt teklifini kendisi kabul eder (güvenlik kuralları plan 8 S48) | Açık soru: yalnız bölge mi, ek ücret/puan sınırı mı |
+| S48-2 | Teklif veri seti otomatik | Vardiya başlayınca kendiliğinden kayda başlar, bütün teklifleri kaydeder, günü kendiliğinden toplar | — |
+| S48-3 | Hep arka planda | Uygulama WhatsApp gibi hiç kapanmaz; evden çıkınca vardiya kendiliğinden başlar | S37 ev konumu var; eksikler denetlenecek |
+| S48-4 | Kabul zinciri denetimi | Teklif kabul edildi mi, restoran adı/adresi hazır mı, rota açılıyor mu: zincirdeki bütün eksikler tamamlanır | — |
+| S48-5 | Yürüyüşle varış | Restorana/müşteriye 50 m kala telefon yürüme algılarsa o dakikadan "restoranda/müşteride" işaretlenir | Cepteki Pixel'in sensörü |
+| S48-6 | Yol kalitesi 3 geçiş | Her yol 3 kez geçilince kendi değeri çıkar; değerler en iyi/en kötü yollara göre göreli, daha uç değer gelince yeniden ölçeklenir; 3 geçişten sonra o yol ölçülmez | Elle kalibrasyonun yerine |
+| S48-7 | Trafik ışığı bekleme | Haritadaki ışığın yanında 3 sn durunca sayaç başlar, 3'ten sayar | Önce iyiydi, sonra bozuldu (regresyon) |
+| S48-8 | Ses kaydı + yazıya dökme | Restoranda ve müşteride varınca kendiliğinden kayıt ve metin; ikisi siparişin klasörüne | Karşı tarafın rızası: yasal risk |
+| S48-9 | 500 m'de müşteri bilgisi | Adrese 500 m kala (ışık varsa ışıkta) Wolt'a geçer, müşteri bilgilerini açıp notları gösterir | Çok önemli; hangi telefonda gösterileceği karar ister |
+| S48-10 | 1 km'de müşteriye mesaj | "~3 dk sonra oradayım, adresle ilgili not var mı?" gibi otomatik Wolt mesajı | Kullanıcı henüz karar vermedi |
+| S48-11 | Siparişler arası kayıt | Sipariş bitince yeni siparişe kadar: konum, saat, gün, ekstra oran, hava, sürülen rota, bekleme, yeni siparişin alındığı yer, nereye ve ücreti | Teklif veri setine girer |
+| S48-12 | Bina erişimi | Her sipariş sonunda "scooter binaya girebildi mi?" sorulur; bina yeşil/kırmızı işaretlenir | Binanın altındaki restoranla karışmamalı |
+| S48-13 | Nakit bahşiş | Yalnız nakit siparişte "ne kadar aldın?" sorulur; gerçek tutar ve bahşiş siparişe, günün toplam bahşişi | — |
+| S48-14 | Başta cüzdan | Vardiya başlayınca "cebinde ne kadar nakit var?" sorulur | — |
+| S48-15 | Wolt nakit bakiyesi | Wolt siparişler sayfasındaki bakiye okunur (-10 = alacak, 50 = Wolt'a borç), net kazanca katılır | — |
+| S48-16 | Eve dön uyarısı | Harici batarya bitmiş ve ana batarya %50 olunca "eve dön" (Kabul/X); sipariş sonrası Tamam denirse eve dönüş işaretlenir, yolda siparişler arası kayıt toplanır | S46 ve N5 menzil kodu var |

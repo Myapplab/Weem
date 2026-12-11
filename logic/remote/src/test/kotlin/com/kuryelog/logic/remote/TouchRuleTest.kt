@@ -43,6 +43,23 @@ class TouchRuleTest {
         assertTrue(hub.contains("is HostMachine.Command.Global -> TouchService.current?.global(c.action)"))
     }
 
+    /**
+     * S48-9C (kullanıcı kararı S48d, kasıtlı genişletme): servisi ikinci olarak yalnız `LocalTap` besler (tek dokunuş/kaydırma, müşteri
+     * bilgisini açma kuralı); başka dosya servise erişmez, `LocalTap`'i yalnız `:app` bağlar, `LocalTap` hazır değilken (servis yok ya da
+     * uzaktan paylaşım sürüyor) hiçbir şey vermez ve tek çizgili parça oynatır.
+     */
+    @Test fun onlyRemoteHubAndLocalTapReachTheTouchService() {
+        val users = RepoSource.mainKotlin().filter { f -> f.name != "TouchService.kt" && "TouchService.current" in code(f.readText()) }.map { it.name }.sorted()
+        assertEquals(listOf("LocalTap.kt", "RemoteHub.kt"), users)
+        val local = code(RepoSource.text("remote/src/main/kotlin/com/kuryelog/app/remote/LocalTap.kt"))
+        assertTrue(local.contains("if (!ready() || points.any { it.x < 0 || it.y < 0 }) return false"))
+        assertTrue(local.contains("RemoteHub.hostView.value.state == HostView.State.OFF"))
+        assertTrue(local.contains("s.play(GesturePart(listOf(GestureStroke(0, points, 0, ms, continues = false, willContinue = false))))"))
+        assertFalse(local.contains("Random"))
+        val binders = RepoSource.mainKotlin().filter { f -> f.name != "LocalTap.kt" && Regex("\\bLocalTap\\b").containsMatchIn(code(f.readText())) }.map { it.name }
+        assertEquals(listOf("WeemApplication.kt"), binders)
+    }
+
     @Test fun touchConfigAsksOnlyForGestures() {
         val xml = xml("remote/src/main/res/xml/remote_touch_config.xml")
         assertTrue(xml.contains("android:canPerformGestures=\"true\""))

@@ -26,6 +26,28 @@ enum class MarkerKind {
 
     /** S38: rota açıkken rotanın üstündeki trafik ışığı (büyük). */
     POI_LIGHT_ROUTE,
+
+    /** S48-7: süren ışık beklemesinin yeri; nabız adımı [MapMarker.label]'da ([LightWaitPulse]). */
+    LIGHT_WAIT,
+
+    /** S48-12 bina erişimi: köşeli kare + ev (yeşil girer, kırmızı girmez, sarı belirsiz); [MapMarker.label] `"v"` = restoran/kafe binası (büyük çerçeve). */
+    BUILDING_OK, BUILDING_NO, BUILDING_MIXED,
+}
+
+/** Işık bekleme işaretinin nabzı: 900 ms'lik döngü, ölçek 0,85 ↔ 1,15 (dört adım: küçük, orta, büyük, orta). */
+object LightWaitPulse {
+    const val PERIOD_MS = 900L
+    private val SCALES = floatArrayOf(0.85f, 1.0f, 1.15f, 1.0f)
+    val STEPS: Int get() = SCALES.size
+
+    /** [step] (mod [STEPS]) için ölçek. */
+    fun scale(step: Int): Float = SCALES[((step % SCALES.size) + SCALES.size) % SCALES.size]
+
+    /** Zaman [elapsedMs] için nabız adımı. */
+    fun stepAt(elapsedMs: Long): Int = ((elapsedMs.coerceAtLeast(0) % PERIOD_MS) * SCALES.size / PERIOD_MS).toInt()
+
+    /** Haritadaki işaret; [step] nabız adımı. */
+    fun marker(at: GeoPoint, step: Int) = MapMarker("light-wait", at, MarkerKind.LIGHT_WAIT, (((step % SCALES.size) + SCALES.size) % SCALES.size).toString())
 }
 
 /** İşaret: duraklar (mor, numaralı; ilk tam, diğerleri %60), varılan hedef (yeşil) ve yer noktaları. */

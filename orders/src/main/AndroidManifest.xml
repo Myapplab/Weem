@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- S48-8: varışta ses kaydı (ayar varsayılan kapalı; izin yoksa kayıt yok). Ağ izni bu modülde yok; ses dosyaları noBackupFilesDir/audio'da. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
     <!-- R8/R9 (ORDERS.md 7.2, 8.1; RS manifest:97-110): nakit bahşiş ve cep nakdi pencereleri ve bildirim "Yanıtla" alıcıları.
          Hepsi dışa kapalı; yalnız kendi açık PendingIntent'lerimiz ulaşır. -->
     <application>
@@ -19,6 +24,12 @@
         <receiver
             android:name="com.kuryelog.app.orders.CashTipReceiver"
             android:exported="false" />
+        <!-- S48-8: kayıt ön plan servisi; shortService yalnız Android 14+ mikrofon reddinde çökmeden kapanmak için. -->
+        <service android:name="com.kuryelog.app.orders.AudioService" android:exported="false"
+            android:foregroundServiceType="microphone|shortService" />
+        <!-- S48-8: "Kaydı başlat" bildirimi (yalnız kendi PendingIntent'imiz); arayüzü yok. -->
+        <activity android:name="com.kuryelog.app.orders.AudioStartActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 
 </manifest>

@@ -29,6 +29,12 @@ data class OfferSummary(
     val dropoffLon: Double? = null,
     /** N5 menzil uyarısı (A10.4e, MAP.md 10.6): v2 `BATTERY_ESCAPE_NOT_MET` doğduysa bırakış → ev sürüş km'si; yoksa null. */
     val rangeWarnKm: Double? = null,
+    /** S47 C2 menzil kontrolü (2 telefon): `enough` | `tight` | `short`; bilinmiyorsa null. */
+    val rangeVerdict: String? = null,
+    /** S47 C2: işten ve eve dönüşten sonra tahmini kalan yüzde; kapasite bilinmiyorsa null. */
+    val rangeAfterPct: Double? = null,
+    /** S47 C3b: restoran yavaşsa (medyan ≥ 8 dk, ≥ 3 örnek) ortalama bekleme dk; yoksa null. */
+    val pickupWaitMin: Double? = null,
 ) {
     /** Kartta görünen değerler (feed v2 `shown`; `kmScope`, `demandLabel` mesajda yok). */
     data class Shown(
@@ -59,6 +65,7 @@ data class OfferSummary(
         .put("pickupZone", pickupZone.key).put("dropoffZone", dropoffZone.key).put("dropoffKnown", dropoffKnown).put("shown", shown.toJson())
         .putN("score", score?.takeIf { it in 1..10 }).putN("netAzn", netAzn).putN("dropoffAddress", dropoffAddress?.take(MAX_ADDRESS))
         .putN("dropoffLat", dropoffLat).putN("dropoffLon", dropoffLon).putN("rangeWarnKm", rangeWarnKm)
+        .putN("rangeVerdict", rangeVerdict).putN("rangeAfterPct", rangeAfterPct).putN("pickupWaitMin", pickupWaitMin)
 
     companion object {
         const val SCHEMA = 1
@@ -96,6 +103,9 @@ data class OfferSummary(
                 dropoffAddress = Msg.str(fees, "dropoffAddress")?.take(MAX_ADDRESS),
                 dropoffLat = if (lat != null && lon != null) lat else null, dropoffLon = if (lat != null && lon != null) lon else null,
                 rangeWarnKm = Msg.num(main, "rangeWarnKm")?.takeIf { it >= 0 },
+                rangeVerdict = Msg.str(main, "rangeVerdict")?.takeIf { it in setOf("enough", "tight", "short") },
+                rangeAfterPct = Msg.num(main, "rangeAfterPct")?.takeIf { it.isFinite() },
+                pickupWaitMin = Msg.num(main, "pickupWaitMin")?.takeIf { it.isFinite() && it >= 0 },
             )
         }
     }

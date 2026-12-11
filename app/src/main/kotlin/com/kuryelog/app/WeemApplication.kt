@@ -55,6 +55,19 @@ class WeemApplication : Application() {
         Store.guarded(this, "start") { Orders.bindWeather(WeatherRuntime.get(this).port) }
         // A10.4e: N5 menzil girdileri (batarya + eve sürüş, telefondaki harita verisiyle); `:economics` `:map`'i tanımaz.
         Store.guarded(this, "start") { Orders.bindRange(BatteryRuntime.get(this).range) }
+        // S48-9C: müşteri bilgisini açma kuralının tek dokunuşu ayrı dokunma servisinden (`:remote` `TouchService`); okuma servisi dokunmaz.
+        Orders.bindTap(com.kuryelog.app.remote.LocalTap)
+        Store.guarded(this, "start") {
+            val day = com.kuryelog.app.map.DayRuntime.get(this)
+            Orders.bindCustomerInfo(this, atLight = { day.view.value.lightSinceMs != null },
+                singlePhone = { com.kuryelog.app.link.LinkHub.role.value == com.kuryelog.logic.link.LinkRole.OFF })
+        }
+        // S48-4 E2: restoran adresindeki Plus Code ağsız çözülür; `:orders` `:map`'i tanımaz.
+        Orders.bindLocalCoordinate { address -> com.kuryelog.logic.map.input.LocalCoordinate.resolve(address) }
+        // S48-13: harita gün kartındaki "Bahşiş bugün"; gün motoru siparişleri bilmez, toplamı siparişlerden alır.
+        Store.guarded(this, "start") { com.kuryelog.app.map.DayRuntime.get(this).tipsProvider = { d -> d.startedAtMs?.let { Orders.flow(this).tipsSince(it) }?.takeIf { it > 0.0 } } }
+        // S48-15: harita gün kartındaki Wolt nakit bakiyesi ve "bakiye sonrası"; net `:economics` raporundan (30 sn önbellek).
+        Store.guarded(this, "start") { com.kuryelog.app.map.DayRuntime.get(this).cashProvider = { _ -> DayReportHook.cashBalance(this) } }
         // A6.9: gün motoru, sürüş günlüğü, gün raporu, görev ve hatırlatıcı çalışma zamanları süreçle birlikte kalkar (vardiya arka planda sürerken ekran kapalı olabilir).
         Store.guarded(this, "start") { NavRuntime.get(this) }
         // S45 (N10): WEEM rotası → G3 ekranındaki ok, mesafe ve sokak.

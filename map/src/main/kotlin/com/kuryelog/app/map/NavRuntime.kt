@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import com.kuryelog.app.core.Home
 import com.kuryelog.app.core.ShiftHub
+import com.kuryelog.app.core.Ticker
 import com.kuryelog.logic.map.nav.OrderSwitch
 import com.kuryelog.logic.map.nav.PassiveSession
 import com.kuryelog.logic.core.Clock
@@ -23,7 +24,9 @@ import com.kuryelog.logic.map.input.GeocodeHit
 import com.kuryelog.logic.map.input.Geocoder
 import com.kuryelog.logic.map.input.IncomingLink
 import com.kuryelog.logic.map.input.PlaceSearch
+import com.kuryelog.logic.map.nav.HomeSuggestReason
 import com.kuryelog.logic.map.nav.NavController
+import com.kuryelog.logic.map.ride.GoHomeAdvice
 import com.kuryelog.logic.map.nav.NavFix
 import com.kuryelog.logic.map.nav.NavOnlyController
 import com.kuryelog.logic.map.nav.NavText
@@ -43,7 +46,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -80,6 +82,8 @@ class NavRuntime private constructor(private val app: Context) {
         TaskRuntime.get(app).onFix(f)
         WeatherRuntime.get(app).onFix(f)
         BatteryRuntime.get(app).onFix(f)
+        BuildingRuntime.get(app).onFix(f)
+        runCatching { evalGoHome(f) }
     }
 
     /** Gün motoru (MAP.md 11): fix'ler, vardiya, aşama okuması; hedef bağı [controller]'a aşağıda takılır. */
@@ -155,7 +159,7 @@ class NavRuntime private constructor(private val app: Context) {
     init {
         controller.setBikewayMarks(bikeway.marks)
         controller.shift = day.navShift
-        day.onRangeWarning = controller::suggestHome
+        day.onRangeWarning = { controller.suggestHome() }
         RideLogRuntime.get(app).let { log ->
             controller.log = { name, data -> log.writer.event(name, data) }
             controller.recording = log.recording
@@ -163,6 +167,7 @@ class NavRuntime private constructor(private val app: Context) {
         DayReportWriter.get(app)
         TaskRuntime.get(app)
         ReminderRuntime.get(app)
+        BuildingRuntime.get(app)
         controller.restaurantNear = { MapPois.foodNear(app, it) }
         controller.setStreetPrefs(StreetPrefsCodec.load(mapPrefs))
         scope.launch { MapData.controller(app).state.map { it.graph }.distinctUntilChanged().collect { controller.setGraph(it) } }
@@ -172,6 +177,7 @@ class NavRuntime private constructor(private val app: Context) {
                 controller.setOrder(it.active, day.view.value.state.current?.n)
                 navOnly.update(it.active, controller.state.value.hasRoute)
                 refreshLocation()
+                Ticker.poke() // gün açıldı/kapandı ya da yalnız-nav açıldı: saat yüklemi değişti
             }
         }
         // S39: günün açık siparişi denetleyiciye (durak siparişe bağlanır) ve sipariş değişince rota (MAP.md 7.3, [OrderSwitch]); önceden hep boş geçiyordu.
@@ -190,12 +196,14 @@ class NavRuntime private constructor(private val app: Context) {
                 refreshLocation()
             }
         }
+        // S47 A2: süreçteki ortak 1 sn'lik saat. Tik yalnız varış kartı/ters yön önerisi ekrandayken, gün açıkken ya da yalnız-nav açıkken (90 dk sınırı) iş
+        // yapar; öteki durumlarda atlanır. Bu koşullar değişince saat uyandırılır.
+        Ticker.shared.register("nav", active = { controller.tickNeeded || navOnly.on }, run = { scope.launch { it() } }) {
+            controller.tick()
+            navOnly.update(ShiftHub.state.value.active, controller.state.value.hasRoute)
+        }
         scope.launch {
-            while (isActive) {
-                delay(1_000)
-                controller.tick()
-                navOnly.update(ShiftHub.state.value.active, controller.state.value.hasRoute)
-            }
+            controller.state.map { it.arrived != null || it.suggestion != null }.distinctUntilChanged().collect { Ticker.poke() }
         }
     }
 
@@ -224,7 +232,39 @@ class NavRuntime private constructor(private val app: Context) {
     }
 
     /** Eve dön (MAP.md 7.3, 7.8): ev `:core`'da; yoksa denetleyici uyarır. */
-    fun goHome() = controller.goHome(Home.point(app)?.let { GeoPoint(it.lat, it.lon) })
+    fun goHome() {
+        synchronized(goHomeAdvice) { goHomeAdvice.accepted() }
+        controller.goHome(Home.point(app)?.let { GeoPoint(it.lat, it.lon) })
+    }
+
+    /** "Eve dön?" bandının X'i: bant kapanır; harici bitti uyarısı 15 dk ve 5 puan düşüş olmadan yeniden sorulmaz (S48-16). */
+    fun dismissHomeSuggest() {
+        controller.dismissHomeSuggest()
+        val pct = BatteryRuntime.get(app).state.value.percent
+        synchronized(goHomeAdvice) { goHomeAdvice.dismissed(System.currentTimeMillis(), pct) }
+    }
+
+    // S48-16: harici batarya bitince "eve dön?" (10 sn'de bir; karar `GoHomeAdvice`). Siparişteyken bekler, teslimden sonraki değerlendirme sorar.
+    private val goHomeAdvice = GoHomeAdvice()
+    @Volatile private var goHomeCheckedAt = 0L
+    /** Bu vardiyada son okunan harici yüzde (biten paket okunmaz olursa). */
+    @Volatile private var extLastSeen: Double? = null
+
+    private fun evalGoHome(f: NavFix) {
+        val now = System.currentTimeMillis()
+        val b = BatteryRuntime.get(app).state.value
+        b.liveExternalPercent?.let { extLastSeen = it }
+        val dayActive = day.view.value.state.active
+        if (!dayActive) extLastSeen = null
+        if (now - goHomeCheckedAt < GO_HOME_EVERY_MS) return
+        goHomeCheckedAt = now
+        val s = settings.value
+        val homeM = Home.point(app)?.let { GeoPoint(it.lat, it.lon).distanceTo(GeoPoint(f.lat, f.lon)) }
+        val input = GoHomeAdvice.Input(now, b.percent, b.liveExternalPercent, extLastSeen, day.busy(), dayActive, homeM, day.homeReturning(),
+            s.goHomeExternalAlert, s.goHomeMainPct)
+        val advice = synchronized(goHomeAdvice) { goHomeAdvice.evaluate(input) }
+        if (advice == GoHomeAdvice.Advice.ASK_NOW) controller.suggestHome(HomeSuggestReason.EXTERNAL_EMPTY, b.percent?.let { Math.round(it).toInt() })
+    }
 
     /** Bisiklet işaretleri değişti: denetleyici yeni kümeyle sürer, açık rota yeniden hesaplanır. */
     fun reloadBikeway() = controller.setBikewayMarks(bikeway.marks)
@@ -277,6 +317,7 @@ class NavRuntime private constructor(private val app: Context) {
     fun launch(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
 
     companion object {
+        private const val GO_HOME_EVERY_MS = 10_000L
         @Volatile private var instance: NavRuntime? = null
 
         fun get(ctx: Context): NavRuntime = instance ?: synchronized(this) { instance ?: NavRuntime(ctx.applicationContext).also { instance = it } }

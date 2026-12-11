@@ -31,9 +31,9 @@ class RangeWarningTest {
     private var now = t0
     private val tr = { a: String, _: String -> a }
 
-    private class FakeRange(var wh: Double, val leg: RangeLeg?) : RangePort {
+    private class FakeRange(var wh: Double, val leg: RangeLeg?, val ble: RangeBattery? = null) : RangePort {
         val asked = ArrayList<List<Double>>()
-        override fun battery() = RangeBattery(wh / 5.97, wh, RangeBattery.ESTIMATOR, 0L)
+        override fun battery() = ble ?: RangeBattery(wh / 5.97, wh, RangeBattery.ESTIMATOR, 0L)
         override suspend fun rideTo(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): RangeLeg? {
             asked += listOf(fromLat, fromLon, toLat, toLon); return leg
         }
@@ -90,6 +90,34 @@ class RangeWarningTest {
         Rig(FakeRange(wh = 40.0, leg = RangeLeg(6.4, 21.0, 90.0)), on = false).apply { frame(dms); assertTrue(port.asked.isEmpty()); assertNull(obs.rangeWarnKm(offer)) }
         // No point on the card (address text only): silent, nothing is looked up.
         Rig(FakeRange(wh = 40.0, leg = RangeLeg(6.4, 21.0, 90.0))).apply { frame("Test 2, Bakı"); assertTrue(port.asked.isEmpty()); assertNull(obs.rangeWarnKm(offer)) }
+    }
+
+    /** S47 B2a: ikinci paketin Wh'ı (harici %60 × 468 Wh = 280,8) kaçış kuralına girer; taze %'de `extraWh`, tahminde toplam. */
+    @Test fun secondBatteryCountsInTheEscapeRule() {
+        val leg = RangeLeg(6.4, 21.0, 90.0)
+        val inner = RangeBattery(5.0, 29.85, RangeBattery.BLE_FRESH, t0)
+        val both = RangeBattery(5.0, 29.85, RangeBattery.BLE_FRESH, t0, 280.8, 60.0)
+        Rig(FakeRange(0.0, leg, inner)).apply { frame(dms); assertEquals(6.4, obs.rangeWarnKm(offer)!!, 1e-9) }
+        Rig(FakeRange(0.0, leg, both)).apply { frame(dms); assertNull(obs.rangeWarnKm(offer)) }
+
+        val r = Rig(FakeRange(0.0, leg))
+        r.frame(dms)
+        val home = OfferGeo.LatLon(40.4093, 49.8671)
+        val fresh = OfferRange({ FakeRange(0.0, leg, both) }) { it() }.inputs(r.offer, home, null)!!
+        assertEquals(5.0, fresh.blePct!!, 0.0); assertEquals(280.8, fresh.extraWh!!, 0.0); assertNull(fresh.estimatorWh)
+        val est = OfferRange({ FakeRange(0.0, leg, RangeBattery(50.0, 299.0, RangeBattery.ESTIMATOR, 0L, 280.8, 60.0)) }) { it() }.inputs(r.offer, home, null)!!
+        assertEquals(579.8, est.estimatorWh!!, 1e-9); assertNull(est.extraWh); assertNull(est.blePct)
+        // İkinci paket yokken girdiler bugünkü gibi.
+        val one = OfferRange({ FakeRange(0.0, leg, inner) }) { it() }.inputs(r.offer, home, null)!!
+        assertNull(one.extraWh)
+        val sc = ShadowEvaluator.input(r.offer, t0, ShadowEvaluator.Context(range = one))!!.getJSONObject("state").getJSONObject("scooter")
+        assertFalse(sc.has("extraWh"))
+        val sc2 = ShadowEvaluator.input(r.offer, t0, ShadowEvaluator.Context(range = fresh))!!.getJSONObject("state").getJSONObject("scooter")
+        assertEquals(280.8, sc2.getDouble("extraWh"), 0.0)
+        // extraWh yalnız taze %'yle gider (tahminde zaten toplam).
+        val sc3 = ShadowEvaluator.input(r.offer, t0, ShadowEvaluator.Context(range = ShadowEvaluator.Range(estimatorWh = 300.0, extraWh = 280.8)))!!
+            .getJSONObject("state").getJSONObject("scooter")
+        assertFalse(sc3.has("extraWh"))
     }
 
     @Test fun legsArrivingLaterReEvaluateOnTheNextFrame() {

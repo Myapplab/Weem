@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kuryelog.app.capture.CaptureStatus
 import com.kuryelog.app.core.Home
+import com.kuryelog.app.core.Store
 import com.kuryelog.app.scooter.Scooter
 import com.kuryelog.app.scooter.ScooterShiftLink
 import com.kuryelog.app.ui.BtnKind
@@ -72,7 +75,17 @@ object PermissionProbe {
         bluetooth = runCatching { !ScooterShiftLink.needsBluetoothPermission(ctx) }.getOrDefault(false),
         batteryUnrestricted = runCatching { ctx.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) == true }.getOrDefault(false),
         homeSet = runCatching { Home.point(ctx) != null }.getOrDefault(false),
+        autoStartFailed = autoStartFailedToday(ctx),
     )
+
+    /** S48-3: bugünün `events.jsonl`'inde `home_auto_start_failed` var mı (dosya yoksa ya da okunamazsa yok). */
+    private fun autoStartFailedToday(ctx: Context): Boolean = runCatching {
+        val f = java.io.File(Store.log(ctx).dayDir(), "events.jsonl")
+        f.isFile && f.useLines { l -> l.any { it.contains("home_auto_start_failed") } }
+    }.getOrDefault(false)
+
+    /** S48-5: yürüme algılama izni (Android 10 öncesinde gerekmez). */
+    fun activityRecognition(ctx: Context): Boolean = Build.VERSION.SDK_INT < 29 || granted(ctx, Manifest.permission.ACTIVITY_RECOGNITION)
 
     private fun granted(ctx: Context, p: String) = runCatching { ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
     private fun secureHas(ctx: Context, key: String) =
@@ -85,6 +98,10 @@ object SystemPages {
 
     /** MIUI/HyperOS otomatik başlatma listesi (güvenlik merkezi); başka telefonda yok, uygulama bilgisine düşer. */
     fun autostart(): Intent = Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"))
+
+    /** S48-3: pil muafiyeti doğrudan isteği (iletişim kutusu); sistem sayfası açılmazsa [open] pil listesine düşer. */
+    @android.annotation.SuppressLint("BatteryLife")
+    fun batteryRequest(ctx: Context): Intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", ctx.packageName, null))
 
     fun intent(ctx: Context, action: BatteryAction): Intent = when (action) {
         BatteryAction.AUTOSTART -> autostart()
@@ -122,10 +139,13 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
     val ctx = LocalContext.current
     var refresh by remember { mutableStateOf(0) }
     val s = rememberPermissionState(refresh)
+    val linkRole by com.kuryelog.app.link.LinkHub.role.collectAsState()
     var userOpen by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var restrictedOpen by rememberSaveable { mutableStateOf(false) }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
     val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val askWalk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         refresh++
         // Vardiyada Bluetooth izni verildi: scooter bağlantısı bir sonraki vardiyayı beklemeden açılır (RS `onRequestPermissionsResult` 3).
@@ -168,7 +188,32 @@ fun PermissionsCard(lang: Lang, modifier: Modifier = Modifier, alwaysOpen: Boole
         PermLine(Permissions.batteryText(s).get(lang), battery == null, badge = battery) {
             ctx.safely { SystemPages.open(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
+        if (Permissions.batteryRequestShown(s)) {
+            Column(Modifier.padding(start = WeemSpace.s, end = WeemSpace.s)) {
+                WButton(SetupText.BATTERY_REQUEST.get(lang), { ctx.safely { SystemPages.open(ctx, SystemPages.batteryRequest(ctx)) } }, kind = BtnKind.OUTLINE, icon = WeemIcons.Settings, modifier = Modifier.testTag("battery-request"))
+            }
+        }
+        // S48-5: yürüyüşle varış (Android 10+ "Fiziksel etkinlik" izni); isteğe bağlı, yalnız tek telefonda ve Provider'da; yoksa kural kapalı, eski kurallar sürer.
+        if (Build.VERSION.SDK_INT >= 29 && linkRole != com.kuryelog.logic.link.LinkRole.RECEIVER) {
+            val walkOk = PermissionProbe.activityRecognition(ctx)
+            PermLine(SetupText.WALK_DETECT.get(lang), walkOk, badge = if (walkOk) null else SetupText.OPTIONAL.get(lang)) {
+                ctx.safely { askWalk.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
+            }
+        }
+        // S48-8: mikrofon satırı yalnız varışta ses kaydı açıkken (ayar onaylı) ve Receiver değilken; izin yoksa kayıt sessizce yok.
+        if (linkRole != com.kuryelog.logic.link.LinkRole.RECEIVER && com.kuryelog.logic.orders.audio.AudioSettings.read(Store.values(ctx)).anyOn) {
+            val micOk = com.kuryelog.app.orders.AudioRuntime.micGranted(ctx)
+            PermLine(SetupText.MIC_AUDIO.get(lang), micOk) { ctx.safely { askMic.launch(Manifest.permission.RECORD_AUDIO) } }
+        }
+        // S48-9C: dokunma servisi satırı yalnız "müşteri bilgisini Wolt'ta aç" açıkken ve tek telefonda; servis yoksa kural yalnız Wolt'u öne getirir.
+        if (linkRole == com.kuryelog.logic.link.LinkRole.OFF && Store.values(ctx).getBoolean(com.kuryelog.logic.orders.CustomerInfoOpener.KEY, false)) {
+            PermLine(SetupText.TOUCH_INFO.get(lang), com.kuryelog.app.orders.Orders.tap.ready()) { ctx.safely { CaptureStatus.openAccessibilitySettings(ctx) } }
+        }
         Info(SetupText.BATTERY_HELP.get(lang))
+        // S48-3: arka plan sağlığı tek satırda; Xiaomi/POCO'da otomatik başlatma yönlendirmesi; otomatik vardiya başarısızsa uyarı.
+        Info(Permissions.healthLine(s, lang))
+        Permissions.vendorNote(Vendor.of(Build.MANUFACTURER, Build.BRAND))?.let { Info(it.get(lang)) }
+        if (s.autoStartFailed) Info(SetupText.AUTOSTART_FAILED.get(lang))
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button) { restrictedOpen = !restrictedOpen }
                 .heightIn(min = 48.dp).padding(horizontal = WeemSpace.l, vertical = WeemSpace.s),

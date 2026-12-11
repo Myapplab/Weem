@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** S48-16: "eve dön?" bandının nedeni: [BATTERY] batarya eve yetmeyebilir (N5 / eşik), [EXTERNAL_EMPTY] harici batarya bitti ve ana ≤ %50. */
+enum class HomeSuggestReason { BATTERY, EXTERNAL_EMPTY }
+
 /**
  * Navigasyonun durumu (MAP.md 7.2, 7.16): [seq] her yeni rotada +1; [arrived] son varılan durak (kapı notu kartı, 90 sn);
  * [reached] varılan hedefin iğnesi (kart kapansa da kalır, [REACHED_KEEP_M] ötesine geçince kalkar); [pending] bekleyen yeni adres kartı;
@@ -58,6 +61,9 @@ data class NavState(
     val reached: Stop? = null,
     val homeSuggest: Boolean = false,
     val suggestion: WrongWayEvent? = null,
+    /** S48-16: "eve dön?" bandının nedeni ve (harici bitti için) ana batarya yüzdesi. */
+    val homeSuggestReason: HomeSuggestReason = HomeSuggestReason.BATTERY,
+    val homeSuggestPct: Int? = null,
 ) {
     val hasRoute: Boolean get() = plans.isNotEmpty()
 
@@ -216,6 +222,9 @@ class NavController(
     /** Son taze konum (≤30 sn, doğruluk ≤65 m): arama yakınlığı, geokod yönü. */
     fun here(): GeoPoint? = synchronized(lock) { lastPoint() }
 
+    /** Son konum okuması (S48-6 ölçüm kapısı: yaş, hız, kenar üzerindeki yer). */
+    val fix: NavFix? get() = synchronized(lock) { lastFix }
+
     /** Son oturtulan kenar (uzun basış, Ses± sokak kararları). */
     val match: MatchInfo? get() = synchronized(lock) { matcher?.current }
 
@@ -335,7 +344,7 @@ class NavController(
             }
             if (pct >= s.lowBatteryPct) lowBatteryNotified = false
             val st = stateFlow.value
-            if (pct <= s.homeReturnPct && !st.homeSuggest && st.stops.isEmpty()) set(st.copy(homeSuggest = true))
+            if (pct <= s.homeReturnPct && !st.homeSuggest && st.stops.isEmpty()) set(st.copy(homeSuggest = true, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null))
         }
         if (replan) replan(ReplanReason.BATTERY)
     }
@@ -366,7 +375,8 @@ class NavController(
                 return
             }
             val st = stateFlow.value
-            if (st.stops.isNotEmpty()) {
+            // S48-4: yalnız siparişten kendiliğinden açılmış (origin=order) duraklar varsa yeni hedef onların yerine geçer (kabul → alış → müşteri); kullanıcının rotası sorulur.
+            if (st.stops.isNotEmpty() && !st.stops.all { it.origin == NavOrigin.ORDER }) {
                 set(st.copy(pending = stop))
                 return
             }
@@ -406,7 +416,7 @@ class NavController(
                 showToast(com.kuryelog.logic.map.ui.MapText.HOME_MISSING.get(lang()), ToastTone.WARN, ToastIcon.HOME, 6)
                 return
             }
-            set(stateFlow.value.copy(homeSuggest = false))
+            set(stateFlow.value.copy(homeSuggest = false, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null))
             shift?.startHomeReturn()
             // Eve dönüş müşteri adresini ya da sipariş adımını değiştirmez.
             val stop = Stop(home, NavText.HOME.get(lang()), restaurant = false, purpose = StopPurpose.HOME, requestedAtMs = clock.wallMs())
@@ -416,9 +426,13 @@ class NavController(
     }
 
     /** N5 (A10.4e): teklifte batarya eve yetmeyebilir → "eve dön?" kartı (zaten açıksa bir şey yapmaz). */
-    fun suggestHome() = synchronized(lock) { if (!stateFlow.value.homeSuggest) set(stateFlow.value.copy(homeSuggest = true)) }
+    fun suggestHome(reason: HomeSuggestReason = HomeSuggestReason.BATTERY, pct: Int? = null) = synchronized(lock) {
+        val st = stateFlow.value
+        // S48-16: açıkken neden (ya da yüzde) değişirse bant güncellenir.
+        if (!st.homeSuggest || st.homeSuggestReason != reason || st.homeSuggestPct != pct) set(st.copy(homeSuggest = true, homeSuggestReason = reason, homeSuggestPct = pct))
+    }
 
-    fun dismissHomeSuggest() = synchronized(lock) { set(stateFlow.value.copy(homeSuggest = false)) }
+    fun dismissHomeSuggest() = synchronized(lock) { set(stateFlow.value.copy(homeSuggest = false, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null)) }
 
     fun clearRoute() = synchronized(lock) {
         recording?.finish("clear", clock.wallMs())
@@ -763,8 +777,15 @@ class NavController(
         set(st.copy(stops = rest, plans = emptyMap(), arrived = stop, reached = stop))
         if (rest.isNotEmpty()) replan(ReplanReason.ROUTE)
         val pct = battery
-        if (rest.isEmpty() && pct != null && pct <= settings.homeReturnPct) set(stateFlow.value.copy(homeSuggest = true))
+        if (rest.isEmpty() && pct != null && pct <= settings.homeReturnPct) set(stateFlow.value.copy(homeSuggest = true, homeSuggestReason = HomeSuggestReason.BATTERY, homeSuggestPct = null))
     }
+
+    /**
+     * [tick] bir şey yapabilir mi (S47 A2 ortak saat yüklemi): varış kartı ya da ters yön önerisi ekrandaysa ya da gün açıksa (saatli izinler). Üçü de
+     * yoksa [tick] hiçbir şeyi değiştirmez (atlanması davranışı değiştirmez; `hoursCheckedAtMs` gün açılınca [setOrder]'da kurulur).
+     */
+    val tickNeeded: Boolean
+        get() = synchronized(lock) { stateFlow.value.let { it.arrived != null || it.suggestion != null } || dayActive }
 
     /** Saat ilerler: varış kartı 90 sn sonra kalkar, ters yön önerisi 15 sn sonra kalkar, gün açıkken saatli izinler 5 sn'de bir denetlenir. */
     fun tick() {

@@ -1,5 +1,6 @@
 package com.kuryelog.logic.map.settings
 
+import com.kuryelog.logic.map.buildings.BuildingAccessBook
 import com.kuryelog.logic.core.EncryptedBackup
 import com.kuryelog.logic.map.surface.MarkStore
 import com.kuryelog.logic.map.weather.WeatherPrefs
@@ -42,6 +43,8 @@ object MapBackup {
         File(mapDir, "roads").listFiles { f -> f.isFile && ROADS.matches(f.name) }.orEmpty().sortedBy { it.name }
             .forEach { out += "${EncryptedBackup.MAP_PREFIX}roads/${it.name}" to it }
         File(mapDir, MarkStore.FILE).takeIf { it.isFile }?.let { out += "${EncryptedBackup.MAP_PREFIX}${it.name}" to it }
+        // S48-12: bina erişimi defteri (şifreli yedeğe girer; veri setine girmez).
+        File(mapDir, BuildingAccessBook.FILE).takeIf { it.isFile }?.let { out += "${EncryptedBackup.MAP_PREFIX}${it.name}" to it }
         File(mapDir, "logs").listFiles { f -> f.isFile && LOG.matchEntire(f.name)?.groupValues?.get(1) in days }.orEmpty().sortedBy { it.name }
             .forEach { out += "${EncryptedBackup.MAP_PREFIX}logs/${it.name}" to it }
         return out
@@ -51,7 +54,7 @@ object MapBackup {
     fun accepts(name: String): Boolean {
         if (!EncryptedBackup.mapEntry(name)) return false
         val rel = name.removePrefix(EncryptedBackup.MAP_PREFIX)
-        return rel == MarkStore.FILE ||
+        return rel == MarkStore.FILE || rel == BuildingAccessBook.FILE ||
             (rel.startsWith("roads/") && ROADS.matches(rel.removePrefix("roads/"))) ||
             (rel.startsWith("logs/") && LOG.matches(rel.removePrefix("logs/")))
     }

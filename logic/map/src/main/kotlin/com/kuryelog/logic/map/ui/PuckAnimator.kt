@@ -24,9 +24,15 @@ class PuckHeading {
         anchorAtMs = nowMs
     }
 
-    /** Şimdiki yön; [moving] son okuma hareketli mi, [compass] anlık pusula, [fallback] filtreli GPS yönü. */
-    fun current(moving: Boolean, compass: Double?, fallback: Double?, nowMs: Long): Double? {
+    /** Güven kaybında ya da dönüşünde bayat pusula farkı eklenmemesi için çapa pusulasını sıfırlar. */
+    fun clearCompass() {
+        anchorCompass = null
+    }
+
+    /** Şimdiki yön; [moving] son okuma hareketli mi, [compass] anlık pusula, [fallback] filtreli GPS yönü, [compassTrusted] pusula güvenilir mi. */
+    fun current(moving: Boolean, compass: Double?, fallback: Double?, nowMs: Long, compassTrusted: Boolean = true): Double? {
         val c = anchorCourse
+        if (!compassTrusted) return c ?: fallback
         if (c != null && (moving || nowMs - anchorAtMs <= ANCHOR_KEEP_MS)) {
             val a = anchorCompass
             if (compass == null || a == null) return c
@@ -68,6 +74,7 @@ class PuckAnimator {
     private var gpsHeading: Double? = null
     private var lastFrameMs: Long? = null
     private var last: Frame? = null
+    private var compassTrusted = true
 
     /** İşaretin şu anki çizim yeri (kayma ortasında olabilir): `PuckMotion.onFix`'in `displayed` girdisi. */
     val displayed: GeoPoint? get() = shownPoint
@@ -93,7 +100,14 @@ class PuckAnimator {
         accuracyM = accuracy
         gpsHeading = gpsHeadingDeg
         raw = rawPoint
-        fusion.onFix(step.course, compass.value, nowMs)
+        fusion.onFix(step.course, if (compassTrusted) compass.value else null, nowMs)
+    }
+
+    /** Pusula güvenilirliğini ayarlar (S47 B1); güven değişince sonraki GPS okumasına kadar çapa pusulası silinir. */
+    fun setCompassTrusted(trusted: Boolean) {
+        if (compassTrusted == trusted) return
+        compassTrusted = trusted
+        fusion.clearCompass()
     }
 
     /** Ham pusula (derece, gerçek kuzey); sayı değilse yok sayılır. */
@@ -104,9 +118,11 @@ class PuckAnimator {
     /** Pusula kapandı (sensör yok ya da durdu). */
     fun compassOff() {
         compass.reset()
+        compassTrusted = true
+        fusion.clearCompass()
     }
 
-    private fun target(nowMs: Long): Double? = fusion.current(moving, compass.value, gpsHeading, nowMs)
+    private fun target(nowMs: Long): Double? = fusion.current(moving, compass.value, gpsHeading, nowMs, compassTrusted)
 
     /** Kare gerekiyor mu: işaret kayıyor ya da yön hedefe varmadı. Konum yokken hiç (pusula dönse de çizilecek işaret yok). */
     fun busy(nowMs: Long): Boolean {

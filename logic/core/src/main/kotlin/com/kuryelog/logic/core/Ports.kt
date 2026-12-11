@@ -114,8 +114,15 @@ interface RangePort {
     }
 }
 
-/** Kalan batarya: [source] `ble_fresh` (taze scooter değeri) ya da `estimator` (Y9 tahmini); [atMs] ölçüm/tahmin anı. */
-data class RangeBattery(val pct: Double, val wh: Double, val source: String, val atMs: Long) {
+/**
+ * Kalan batarya: [source] `ble_fresh` (taze scooter değeri) ya da `estimator` (Y9 tahmini); [atMs] ölçüm/tahmin anı. [pct] ve [wh] iç paket;
+ * S47 B2a: ikinci (harici) paket [externalWh] (yoksa 0) ve yüzdesi [externalPct] (yoksa null); iki paketin toplamı [totalWh].
+ */
+data class RangeBattery(
+    val pct: Double, val wh: Double, val source: String, val atMs: Long, val externalWh: Double = 0.0, val externalPct: Double? = null,
+) {
+    val totalWh: Double get() = wh + externalWh
+
     companion object {
         const val BLE_FRESH = "ble_fresh"
         const val ESTIMATOR = "estimator"
@@ -124,6 +131,24 @@ data class RangeBattery(val pct: Double, val wh: Double, val source: String, val
 
 /** Bir sürüş bacağı: [km], [minutes], [wh]. */
 data class RangeLeg(val km: Double, val minutes: Double, val wh: Double)
+
+/**
+ * S48-9C: başka uygulamada tek dokunuş ya da tek kaydırma (`:remote` `LocalTap` → ayrı dokunma servisi `TouchService`; `:app` bağlar).
+ * Ekran okuma servisi (`WatchService`) bunu görmez, dokunma yetkisi yoktur. Tek kullanıcı müşteri bilgisini açma kuralı
+ * (`CustomerInfoOpener`, kullanıcı kararı S48d); otomatik kabul yok. [ready] false iken (servis kapalı ya da uzaktan paylaşım sürüyor)
+ * hiçbir şey yapılmaz. Koordinatlar ekran pikseli; sonuç "verildi mi" (yapıldığı doğrulanmaz). `NONE` hiç dokunmaz.
+ */
+interface TapPort {
+    fun ready(): Boolean
+    fun tap(x: Int, y: Int): Boolean
+    fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int): Boolean
+
+    object NONE : TapPort {
+        override fun ready() = false
+        override fun tap(x: Int, y: Int) = false
+        override fun swipe(fromX: Int, fromY: Int, toX: Int, toY: Int, durationMs: Int) = false
+    }
+}
 
 /**
  * Bildirim (hepsi → `:core`; G4). Numara yalnız [NotificationIds] tablosundan; YolGo kökenli bildirimler [NotifyPolicy.TIMEOUT_MS]

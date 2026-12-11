@@ -561,6 +561,8 @@ class ScooterService : Service() {
 
     private fun publishFrame(frame: NinebotDashboard.Snapshot?) {
         announceSecondPack(frame)
+        // S47 B2b: harici yüzde okunmaya başlamadığı/kesildiği ilk an (bağlantı düşünce ya da yüzde gelince sıfırlanır).
+        Scooter.extQuietSinceMono = if (frame == null || frame.extBatteryPct != null) null else Scooter.extQuietSinceMono ?: SystemClock.elapsedRealtime()
         Scooter.frame = frame
         if (Scooter.frameListeners.isEmpty()) return
         main.post {

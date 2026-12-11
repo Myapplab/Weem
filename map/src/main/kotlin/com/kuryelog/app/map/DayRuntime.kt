@@ -54,6 +54,22 @@ class DayRuntime private constructor(private val app: Context) {
     private var recheck: Job? = null
     @Volatile private var events: OrderEvents = OrderEvents.NONE
 
+    /** S48-13: günün bahşişi (₼) için kaynak (siparişleri bilen telefon bağlar); null/null dönerse anlık görünümün kendi değeri kalır. */
+    @Volatile var tipsProvider: ((DayState) -> Double?)? = null
+    private fun withTips(v: DayView): DayView {
+        val p = tipsProvider ?: return v
+        val t = if (v.state.active) runCatching { v.state.startedAtMs?.let { p(v.state) } }.getOrNull() else null
+        return if (t == null) v else v.withTips(t)
+    }
+
+    /** S48-15: Wolt nakit bakiyesi (bakiye, okuma anı, bakiye sonrası) için kaynak (siparişleri bilen telefon bağlar); null = okuma yok. */
+    @Volatile var cashProvider: ((DayState) -> Triple<Double, Long, Double>?)? = null
+    private fun withCash(v: DayView): DayView {
+        val p = cashProvider ?: return v
+        val c = if (v.state.active) runCatching { p(v.state) }.getOrNull() else null
+        return if (c == null) v else v.withCash(c.first, c.second, c.third)
+    }
+
     private val viewFlow = MutableStateFlow(controller.view)
     val view: StateFlow<DayView> get() = viewFlow
 
@@ -94,6 +110,7 @@ class DayRuntime private constructor(private val app: Context) {
     fun showRemote(view: DayView, force: Boolean = false) {
         if (!remote && !force) return
         val before = viewFlow.value.state
+        val view = withCash(withTips(view))
         viewFlow.value = view
         val s = view.state
         val events = if (s.active && s.startedAtMs == before.startedAtMs && s.delivered > before.delivered)
@@ -194,6 +211,15 @@ class DayRuntime private constructor(private val app: Context) {
     fun activeDay(): DayState? = if (remote) viewFlow.value.state.takeIf { it.active }?.let { DayState.fromJson(it.toJson()) }
         else synchronized(lock) { controller.view.state.takeIf { it.active }?.let { DayState.fromJson(it.toJson()) } }
 
+    /** S48-11/16: eve dönüş sürüyor mu (2 telefonda Provider'da Receiver'ın gününden). */
+    fun homeReturning(): Boolean = if (remote) viewFlow.value.state.homeReturnAtMs != null else synchronized(lock) { controller.homeReturning }
+
+    /** S48-12: teslim edilen siparişin bina noktası (müşteri hedefi → varış noktası); yoksa null. */
+    fun deliveredPoint(n: Int) = synchronized(lock) { controller.deliveredPoint(n) }
+
+    /** S48-16: açık sipariş var (`OrderEvents.stages`); kaynak bağlı değilse false. */
+    fun busy(): Boolean = events.stages.value.busy
+
     /** Onaylanmış ışık sayısı (`LightsDb.confirmed`; gün raporunda `lightsLearned`). */
     fun lightsConfirmed() = synchronized(lock) { controller.lights.confirmed }
 
@@ -202,7 +228,7 @@ class DayRuntime private constructor(private val app: Context) {
 
     private fun publish(step: DayStep) {
         if (remote) return
-        viewFlow.value = step.view
+        viewFlow.value = withCash(withTips(step.view))
         if (step.events.isNotEmpty() || step.toasts.isNotEmpty()) stepFlow.tryEmit(step)
         for (l in listeners) runCatching { l(step) }
     }

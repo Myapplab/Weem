@@ -59,6 +59,12 @@ fun ToolsCard(tools: OrdersTools) {
         }
         WButton(tools.splitLabel, { SplitScreen.open(ctx, tools) }, kind = BtnKind.TONAL, icon = WeemIcons.Splitscreen, fill = true)
         for (row in tools.cancellations()) WButton(row.label, { confirm = row }, kind = BtnKind.OUTLINE, fill = true)
+        // S48-4 E4: kabul zinciri tanısı (kayıtlardan).
+        val chain = remember(tools) { tools.chain() }
+        if (chain.isNotEmpty()) {
+            Text(tools.chainTitle, style = WeemType.titleM, modifier = Modifier.padding(top = 6.dp).semantics { heading() })
+            chain.forEach { Text(it, style = WeemType.bodyM) }
+        }
     }
     confirm?.let { row ->
         ConfirmDialog(

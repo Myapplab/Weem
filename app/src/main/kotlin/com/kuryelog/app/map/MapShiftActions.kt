@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kuryelog.app.ui.Dot
+import com.kuryelog.logic.economics.DayReportCard
 import com.kuryelog.app.ui.StatusPill
 import com.kuryelog.app.ui.WIconButton
 import com.kuryelog.app.ui.WTone
@@ -126,6 +127,7 @@ fun MapShiftActions(
         ) {
             Row(Modifier.height(WeemSize.ride).padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 PhaseDot(if (s.active) (if (s.current != null) s.phase.tone() else WTone.POSITIVE) else WTone.NEUTRAL, Modifier.padding(horizontal = 10.dp))
+                day.lightSinceMs?.let { LightWaitRow(it, lang, compact = true, modifier = Modifier.padding(end = 6.dp)) }
                 DayButton("shift-home", WeemIcons.Home, MapText.HOME.get(lang), s.active, onHome)
                 DayButton("shift-stats", WeemIcons.BarChart, MapText.STATS.get(lang), true, onStats)
                 DayButton("shift-end", WeemIcons.SportsScore, MapText.END.get(lang), s.active, onEnd)
@@ -232,6 +234,7 @@ private fun ShiftCardBody(day: DayView, compact: Boolean, lang: Lang, onHome: ()
                     line, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = WeemType.titleS,
                     color = if (o != null) p.onSurface(s.phase.tone()).color() else p.text.color(),
                 )
+                day.lightSinceMs?.let { LightWaitRow(it, lang, compact = true, modifier = Modifier.padding(end = 6.dp)) }
                 if (s.delivered > 0) {
                     Icon(WeemIcons.Inventory2, contentDescription = null, tint = p.muted.color(), modifier = Modifier.size(16.dp))
                     Text("${s.delivered}", style = WeemType.numS, modifier = Modifier.padding(start = 2.dp, end = 4.dp))
@@ -252,9 +255,20 @@ private fun ShiftCardBody(day: DayView, compact: Boolean, lang: Lang, onHome: ()
                 Spacer(Modifier.width(WeemSpace.s))
                 Text(line, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = WeemType.titleS)
             }
+            day.lightSinceMs?.let { LightWaitRow(it, lang, compact = false) }
             if (s.active) {
                 val done = s.orders.filter { it.deliveredAtMs != null && !it.cancelled }.map { it.n }.toSet().size
                 Text("${MapText.COMPLETED_ORDERS.get(lang)}: $done", style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("completed-orders"))
+            }
+            day.tipsAzn?.takeIf { s.active && it > 0.0 }?.let {
+                Text("${MapText.TIPS_TODAY.get(lang)} ${String.format(Locale.US, "%.2f", it)}₼", style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("tips-today"))
+            }
+            day.cashBalanceAzn?.takeIf { s.active }?.let { bal ->
+                val tl = { tr: String, az: String -> if (lang == Lang.AZ) az else tr }
+                val age = day.cashBalanceAtMs?.let { now - it }
+                val l = DayReportCard.balanceLines(bal, day.cashAfterAzn ?: -bal, age, tl)
+                Text(l[0], style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("cash-balance"))
+                Text(l[1], style = WeemType.bodyS, color = p.muted.color(), modifier = Modifier.testTag("cash-after"))
             }
             if (s.active && o == null) Text(MapText.NO_ORDER.get(lang), style = WeemType.bodyS, color = p.muted.color())
             if (o != null) {

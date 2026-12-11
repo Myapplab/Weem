@@ -526,10 +526,27 @@ object EconomicsV2 {
     internal fun availableWh(state: JSONObject?, nowMs: Double, p: Pri): Pair<Double?, String> {
         val sc = state.objOf("scooter")
         val pct = sc.num("blePct"); val at = sc.num("bleAtMs")
-        if (pct != null && at != null && 0 <= nowMs - at && nowMs - at <= p.bleMaxAgeMs)
-            return pct / 100.0 * p.batteryNominalWh * (sc.num("soh") ?: 1.0) to "ble_fresh"
+        if (pct != null && at != null && 0 <= nowMs - at && nowMs - at <= p.bleMaxAgeMs) {
+            val internal = pct / 100.0 * p.batteryNominalWh * (sc.num("soh") ?: 1.0)
+            // WEEM S47 B2a: the second (external) pack's remaining Wh; absent → the reference value, bit for bit.
+            val extra = sc.num("extraWh")
+            return (if (extra != null) internal + extra else internal) to "ble_fresh"
+        }
         sc.num("estimatorWh")?.let { return it to "estimator" }
         return null to "unknown"
+    }
+
+    /** Energy the escape rule needs: the job plus the ride to the charger, times the condition factor, plus the reserve. */
+    internal fun escapeNeed(whWork: Double, toCharger: Double, whk: Double, p: Pri): Double {
+        var need = (whWork + toCharger * whk) * p.escapeFactor
+        need += pyMax(p.reserveMinWh, p.reserveShare * (whWork + toCharger * whk))
+        return need
+    }
+
+    /** WEEM S47 B2a (C2): Wh the `BATTERY_ESCAPE_NOT_MET` rule needs for [workWh] of work and [toChargerKm] to the charger ([hardBlocks]). */
+    @JvmStatic fun escapeNeedWh(workWh: Double, toChargerKm: Double, whPerKm: Double? = null, priors: JSONObject = PRIORS): Double {
+        val p = pri(priors)
+        return escapeNeed(workWh, toChargerKm, whPerKm?.takeIf { it != 0.0 } ?: p.whPerKm, p)
     }
 
     internal class Blocks(val blocks: MutableList<String>, val adv: List<String>, val availableWh: Double?, val availableSource: String) {
@@ -543,9 +560,7 @@ object EconomicsV2 {
         val toCharger = o.num("destToChargerKm")
         if (av == null) adv.add("BATTERY_UNKNOWN")
         else if (toCharger != null) {
-            var need = (whWork + toCharger * whk) * p.escapeFactor
-            need += pyMax(p.reserveMinWh, p.reserveShare * (whWork + toCharger * whk))
-            if (av < need) blocks.add("BATTERY_ESCAPE_NOT_MET")
+            if (av < escapeNeed(whWork, toCharger, whk, p)) blocks.add("BATTERY_ESCAPE_NOT_MET")
         } else adv.add("CHARGER_DISTANCE_UNKNOWN")
         // 2.1.0: user-marked closures only; no legal small-EV road rule is applied by default.
         when (o.raw("routeAccess")) { "blocked" -> blocks.add("ROUTE_BLOCKED"); "unknown" -> adv.add("ROUTE_ACCESS_UNVERIFIED") }

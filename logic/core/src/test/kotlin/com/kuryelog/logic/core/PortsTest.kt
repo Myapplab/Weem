@@ -65,4 +65,15 @@ class PortsTest {
         assertThrows(IllegalArgumentException::class.java) { Notify(4000, "cash_tips", "x", "y") }
         assertThrows(IllegalArgumentException::class.java) { Notify(7400, "yolgo_recording", "x", "y") }
     }
+
+    /** S47 B2a: ikinci paket alanları varsayılan "yok"; toplam iç paket + harici. */
+    @Test fun rangeBatteryExternalDefaults() {
+        val inner = RangeBattery(50.0, 299.0, RangeBattery.BLE_FRESH, 1L)
+        assertEquals(0.0, inner.externalWh, 0.0)
+        assertNull(inner.externalPct)
+        assertEquals(299.0, inner.totalWh, 0.0)
+        val both = RangeBattery(50.0, 299.0, RangeBattery.BLE_FRESH, 1L, 280.8, 60.0)
+        assertEquals(579.8, both.totalWh, 1e-9)
+        assertEquals(60.0, both.externalPct!!, 0.0)
+    }
 }

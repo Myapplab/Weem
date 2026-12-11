@@ -2,10 +2,13 @@ package com.kuryelog.app.map
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,14 +25,18 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kuryelog.app.BuildConfig
 import com.kuryelog.app.R
 import com.kuryelog.app.safely
+import com.kuryelog.app.ui.Banner
+import com.kuryelog.app.ui.BtnKind
 import com.kuryelog.app.ui.ListRow
 import com.kuryelog.app.ui.RadioRow
 import com.kuryelog.app.ui.SettingsGroup
 import com.kuryelog.app.ui.SwitchRow
+import com.kuryelog.app.ui.WButton
 import com.kuryelog.app.ui.WIconButton
 import com.kuryelog.app.ui.WTone
 import com.kuryelog.app.ui.WeemIcons
@@ -37,6 +44,7 @@ import com.kuryelog.app.ui.WeemSpace
 import com.kuryelog.app.ui.WeemType
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.map.graph.MapDataPhase
+import com.kuryelog.logic.map.settings.MapSettings
 import com.kuryelog.logic.map.roads.RoadsText
 import com.kuryelog.logic.map.ui.MapStyles
 import com.kuryelog.logic.map.ui.MapText
@@ -154,5 +162,63 @@ fun RoadsSettingsSection(lang: Lang, onOpen: () -> Unit) {
             subtitle = RoadsText.volumeKeysSub(lang), icon = WeemIcons.VolumeUp,
         )
         ListRow(RoadsText.viewRoads(lang), Modifier.testTag("open-roads"), subtitle = RoadsText.viewRoadsSub(lang), icon = WeemIcons.Map, chevron = true, onClick = onOpen)
+    }
+}
+
+/**
+ * S47 C1b: haritada "Kazanç haritası" katmanı (`MapSettings.showEarningsLayer`, varsayılan kapalı): geçmiş siparişlerden saat dilimine göre ₼/saat hücreleri ve vardiya açıkken
+ * "şimdi en iyi bekleme" şeridi. Hesap yalnız açıkken yapılır; 2 telefonda Receiver'da veri yoksa katman boş kalır (alt metinde yazar).
+ */
+@Composable
+fun EarningsLayerSection(lang: Lang) {
+    val ctx = LocalContext.current
+    val settings by MapSettingsRepo.settings(ctx).collectAsState()
+    SettingsGroup(null, Modifier.padding(top = WeemSpace.xxl), dividerInset = 70.dp) {
+        SwitchRow(
+            MapText.EARNINGS_LAYER.get(lang), settings.showEarningsLayer, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(showEarningsLayer = !it.showEarningsLayer) } } },
+            subtitle = MapText.EARNINGS_LAYER_SUB.get(lang), icon = WeemIcons.Map, tag = "earnings-layer",
+        )
+        // S48-16: harici batarya bitince "eve dön?" (eşik %50 `goHomeMainPct`, ekranda yalnız aç/kapa).
+        SwitchRow(
+            MapText.GO_HOME_EXT.get(lang), settings.goHomeExternalAlert, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(goHomeExternalAlert = !it.goHomeExternalAlert) } } },
+            subtitle = MapText.GO_HOME_EXT_SUB.get(lang), icon = WeemIcons.Home, tag = "go-home-external",
+        )
+        // S48-12: bina erişimi işaretleri ve teslimden sonra bina sorusu.
+        SwitchRow(
+            MapText.BUILDING_LAYER.get(lang), settings.showBuildingLayer, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(showBuildingLayer = !it.showBuildingLayer) } } },
+            subtitle = MapText.BUILDING_LAYER_SUB.get(lang), icon = WeemIcons.Map, tag = "building-layer",
+        )
+        SwitchRow(
+            MapText.BUILDING_ASK_SETTING.get(lang), settings.askBuildingAccess, { ctx.safely { MapSettingsRepo.update(ctx) { it.copy(askBuildingAccess = !it.askBuildingAccess) } } },
+            icon = WeemIcons.Home, tag = "building-ask",
+        )
+    }
+}
+
+/**
+ * S47 B2a (K1): ikinci (harici) batarya kapasitesi (Wh; `MapSettings.externalPackWh`, varsayılan 468, 0 = yok say). Kalan enerji ve menzil (N5, Y9)
+ * iç paket + harici yüzde × bu değer; kutu ve eşikler yalnız iç paketle kalır.
+ */
+@Composable
+fun ExternalPackSection(lang: Lang) {
+    val ctx = LocalContext.current
+    val settings by MapSettingsRepo.settings(ctx).collectAsState()
+    val saved = settings.externalPackWh
+    var text by remember(saved) { mutableStateOf(if (saved == Math.rint(saved)) saved.toLong().toString() else saved.toString()) }
+    var error by remember(saved) { mutableStateOf(false) }
+    SettingsGroup(MapText.EXT_PACK_WH.get(lang), Modifier.padding(top = WeemSpace.xxl), footer = MapText.EXT_PACK_INFO.get(lang)) {
+        Column(Modifier.fillMaxWidth().padding(WeemSpace.l), verticalArrangement = Arrangement.spacedBy(WeemSpace.s)) {
+            OutlinedTextField(
+                value = text, onValueChange = { text = it; error = false }, singleLine = true, isError = error,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("external-pack-wh"),
+            )
+            if (error) Banner(MapText.EXT_PACK_INVALID.get(lang), tone = WTone.DANGER)
+            Row {
+                WButton(PlaceText.SAVE.get(lang), {
+                    val v = MapSettings.parseExternalPackWh(text)
+                    if (v == null) error = true else ctx.safely { MapSettingsRepo.update(ctx) { it.copy(externalPackWh = v) } }
+                }, Modifier.fillMaxWidth(), kind = BtnKind.OUTLINE, enabled = text != (if (saved == Math.rint(saved)) saved.toLong().toString() else saved.toString()))
+            }
+        }
     }
 }

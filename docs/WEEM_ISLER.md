@@ -6,8 +6,8 @@ Kurallar: `AGENTS.md`. Durumlar: `bekliyor` · `sürüyor (<tarih saat>)` · `bi
 
 ## Şu an
 
-- **Son yapılan:** 10 Aralık — S46 ikinci batarya: kart bilinmiyorsa her bağlantıda kendiliğinden aranır (ayar gerekmez; cihazda denenmedi).
-- **Devam eden (yarım) iş:** S47 geliştirme paketi — **duraklatıldı** (10 Aralık, kullanıcı: limit yenilenince devam). Kod yazılmadı; ilk adım: Fable (high) `.claude/delege/s47/PLAN.md` planını yazar (kapsam `WEEM_PLANI.md` 8 S47), sonra kalemler `/delege`.
+- **Son yapılan:** 11 Aralık — S48 paketi (14 özellik; dal `s48/paket`, `s47/dalga-2` üstünde; push yok): ışık sayacı, bahşiş/cüzdan/veri seti, açılışta başlama, siparişten rota, yürüyüşle varış, 500 m müşteri kartı, siparişler arası kayıt, eve dön, bina erişimi, Wolt bakiyesi, yol kalitesi 5 m/3 geçiş, ses kaydı, Wolt müşteri bilgisi (cihazda denenmedi).
+- **Devam eden (yarım) iş:** S47 — **duraklatıldı (10 Aralık, limit)**. Dalga 1 = PR #28 (`s47/dalga-1`, CI yeşil, main onayı kullanıcıda). Dalga 2 yerel dal `s47/dalga-2` (B2b, A2, C0, C3a, C5, C4, C1a, C2, A3, C1b birleşti; push yok, Android derlemesi CI'da denenmedi). Kalan: C3b restoran rozeti (`ag/s47-C3b` worktree, yarım olabilir), sonra dalga 2 PR + CI, belgeler (CHANGELOG/AI_HANDOFF), APK. Plan `.claude/delege/s47/PLAN.md`. **S48:** `s48/paket` (worktree `.claude/worktrees/s48`) testler yeşil (Windows ortam kırmızıları hariç); sıradaki: kullanıcı onayıyla push + PR (S47 dalga 2 ile birlikte), CI, APK, telefonda deneme. S48-1 otomatik kabul ve S48-10 mesaj ertelendi.
 - **Sıradaki:** kullanıcı yeni APK'yı dener (S44: tek dokunuş, zoom/yaklaşma, evden çıkınca vardiya — Pixel cepte, 2 telefonda numara) ve rota motorundaki sorunun örneğini yazar; `OPTIMIZASYON.md` 5 "Karar", SORU-S39-1 4–11, SORU-S39-2; ardından A10.7 büyük denetim.
 - **Kullanıcıdan ayrıca:** Google Maps anahtarı isteğe bağlı (yeni anahtar kart ister; eski anahtar Cloud Console'dan → Actions `GOOGLE_MAPS_API_KEY`; `OPTIMIZASYON.md` 6); `weem-v1.0.0` etiketi (A10.3); metin onayları (`MAP.md` 17.3, `SORU-T1-1`); ev konumu + "Her zaman" konum izniyle otomatik vardiya denemesi; Pixel–Poco Bluetooth eşleştirmesi (S23); uygulama simgesi; kalıcı Receiver telefonu.
 
@@ -54,6 +54,7 @@ Ayrıntılı görev tabloları: `git show bc790c5:docs/WEEM_ISLER.md`. Ara saha 
 | A10.5b | Bekleyen özellikler kullanıcıya soruldu (S29, S32) | Kararlar plan Bölüm 8'de | Sonnet · medium | A10.5 | bitti (21 Ekim, erken: kullanıcı istedi) |
 | A10.6 | Sadeleştirme: kod düzeyi + özellik düzeyi (kullanıcı kararıyla; kararlar Bölüm 8'e) | Testler yeşil, satır sayısı belgede | Opus · high | A10.5, A10.5b | kod düzeyi bitti (24 Ekim; `docs/SADELESTIRME.md`); özellik düzeyi SORU-S39-1'i bekliyor |
 | A10.7 | Büyük denetim: güvenlik, izinler, `/code-review xhigh` (son kod üzerinde) | Bulgular kapandı | Opus · xhigh + ultracode (S13) | A10.6 | bekliyor |
+| A10.8 | Otomatik kabul (plan 8 S48): seçili bölgelerde Wolt teklifini kendisi kabul eder | `logic` testleri yeşil, varsayılan kapalı; cihazda denenmedi | Opus · high (plan Fable) | kullanıcının açık soruları | bekliyor: bölge seçimi ve ek ölçütler |
 
 WEEM 1.0 sonrası: `docs/BEKLEYEN_OZELLIKLER.md` (kullanıcı sormadan yazılmaz).
 

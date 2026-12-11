@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kuryelog.app.core.Store
+import com.kuryelog.app.economics.Economics
 import com.kuryelog.app.ui.BtnKind
 import com.kuryelog.app.ui.ConfirmDialog
 import com.kuryelog.app.ui.Dot
@@ -69,6 +70,7 @@ import com.kuryelog.app.ui.mark
 import com.kuryelog.app.ui.palette
 import com.kuryelog.logic.core.Lang
 import com.kuryelog.logic.economics.OfferScoreBook
+import com.kuryelog.logic.economics.insights.Insights
 import com.kuryelog.logic.orders.CashTips
 import com.kuryelog.logic.orders.DayDetail
 import com.kuryelog.logic.orders.OrderHistory
@@ -91,13 +93,16 @@ import java.time.LocalDate
  * kartı, platform kartları, oturumlar satırı, Araçlar, segment seçici, gün başlığı, süzgeç çipleri, siparişler tek kartta.
  */
 @Composable
-fun OrdersTab(lang: Lang, source: (Context) -> OrdersSource = OrdersAccess::source, offerScores: (Context) -> OfferScoreBook = OrdersAccess::offerScores) {
+fun OrdersTab(
+    lang: Lang, source: (Context) -> OrdersSource = OrdersAccess::source, offerScores: (Context) -> OfferScoreBook = OrdersAccess::offerScores,
+    insights: (Context) -> Insights = { Economics.insights(it, lang) },
+) {
     val ctx = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var platform by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var scoreTab by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_ORDERS) }
     var sessionsOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { delay(REFRESH_MS); if (Store.shiftOn(ctx)) version++ } }
     GuardedPage("orders", lang, key = version, build = { source(ctx).let { Triple(it, OrdersScreen(it, lang).warm(), offerScores(ctx)) } }) { (src, screen, book) ->
@@ -107,21 +112,24 @@ fun OrdersTab(lang: Lang, source: (Context) -> OrdersSource = OrdersAccess::sour
         } else if (day != null) {
             DayDetailScreen(screen, src, day, platform.ifEmpty { null }, onBack = { detail = null }) { version++ }
         } else {
-            val scores = ScoreTab(lang, book, scoreTab) { scoreTab = it }
-            OrdersHome(screen, src, platform.ifEmpty { null }, { platform = it ?: "" }, selected, { selected = it }, { detail = it }, scores, { sessionsOpen = true }) { version++ }
+            val scores = ScoreTab(lang, book, tab) { tab = it }
+            OrdersHome(screen, src, platform.ifEmpty { null }, { platform = it ?: "" }, selected, { selected = it }, { detail = it }, scores, { sessionsOpen = true }, { insights(ctx) }) { version++ }
         }
     }
 }
 
 private const val REFRESH_MS = 5_000L
+private const val TAB_ORDERS = 0
+private const val TAB_SCORES = 1
+private const val TAB_INSIGHTS = 2
 
-/** E4 seçicisinin durumu: [on] "Teklif puanı" seçili. */
-private class ScoreTab(val lang: Lang, val book: OfferScoreBook, val on: Boolean, val pick: (Boolean) -> Unit)
+/** Seçicinin durumu: [tab] 0 Siparişler, 1 Teklif puanı (E4), 2 Analiz (S47 C0). */
+private class ScoreTab(val lang: Lang, val book: OfferScoreBook, val tab: Int, val pick: (Int) -> Unit)
 
 @Composable
 private fun OrdersHome(
     screen: OrdersScreen, src: OrdersSource, platform: String?, onPlatform: (String?) -> Unit, selected: String?, onSelected: (String) -> Unit,
-    onDetail: (String) -> Unit, scores: ScoreTab, onSessions: () -> Unit, onChanged: () -> Unit,
+    onDetail: (String) -> Unit, scores: ScoreTab, onSessions: () -> Unit, insights: () -> Insights, onChanged: () -> Unit,
 ) {
     val today = remember(screen) { screen.today() }
     var metric by remember { mutableStateOf<OrderHistory.Metric?>(null) }
@@ -141,12 +149,17 @@ private fun OrdersHome(
         val tools = remember(src, scores.lang) { OrdersTools(src, scores.lang) }
         if (tools.visible) ToolsCard(tools)
         // RS `renderOrders`: seçici gün sayfalarının üstünde; iki sekme aynı gün sayfalarını paylaşır.
-        OfferScoreSelector(scores.lang, scores.on, scores.pick, Modifier.padding(top = WeemSpace.s))
-        val scoreDay: (@Composable ColumnScope.(String) -> Unit)? = if (!scores.on) null else { date ->
-            OfferScoresDay(screen, scores.book, src.zone(), date, platform, scores.lang, screen.labels.cancel)
+        OfferScoreSelector(scores.lang, scores.tab, scores.pick, Modifier.padding(top = WeemSpace.s))
+        if (scores.tab == TAB_INSIGHTS) {
+            // Analiz kendi dosyalarını okur; sipariş yenilemesi (5 sn) sayfayı yeniden yüklemesin diye yalnız dile bağlı.
+            InsightsBody(scores.lang, remember(scores.lang) { insights() })
+        } else {
+            val scoreDay: (@Composable ColumnScope.(String) -> Unit)? = if (scores.tab != TAB_SCORES) null else { date ->
+                OfferScoresDay(screen, scores.book, src.zone(), date, platform, scores.lang, screen.labels.cancel)
+            }
+            DayPages(screen, records = false, archive = false, platform = platform, onPlatform = onPlatform, selected = selected, onSelected = onSelected,
+                onDetail = onDetail, onTrip = { trip = it }, scoreDay = scoreDay)
         }
-        DayPages(screen, records = false, archive = false, platform = platform, onPlatform = onPlatform, selected = selected, onSelected = onSelected,
-            onDetail = onDetail, onTrip = { trip = it }, scoreDay = scoreDay)
     }
     metric?.let { m -> MetricDialog(screen, m) { metric = null } }
     trip?.let { id -> TripDialog(screen, id) { trip = null } }
@@ -308,6 +321,8 @@ private fun TripCardView(screen: OrdersScreen, src: OrdersSource, tc: TripCard, 
     val ctx = LocalContext.current
     var action by remember { mutableStateOf<TripAction?>(null) }
     CardView(tc.card, footer = {
+        // S48-8: varışta ses kayıtları (yalnız bu telefonda; yoksa çizilmez).
+        AudioRecordings(tc.tripId)
         for (a in tc.actions) WButton(
             a.label,
             { if (a is TripAction.CustomerCard) { src.showCustomerCard(tc.tripId); onChanged() } else action = a },

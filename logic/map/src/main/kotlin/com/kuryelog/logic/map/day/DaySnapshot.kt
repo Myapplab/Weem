@@ -32,7 +32,8 @@ object DaySnapshot {
             j.put("queuedOrders", org.json.JSONArray(s.queuedOrders.map(::order)))
             s.current?.let { j.put("current", order(it)) }
             return JSONObject().put("schemaVersion", SCHEMA).put("sentAtMs", sentAtMs).put("state", j)
-                .apply { view.lightSinceMs?.let { put("lightSinceMs", it) } }.toString()
+                .apply { view.lightSinceMs?.let { put("lightSinceMs", it) }; view.tipsAzn?.let { put("tipsAzn", it) }
+                    view.cashBalanceAzn?.let { b -> put("cashAzn", b); view.cashBalanceAtMs?.let { put("cashAtMs", it) }; view.cashAfterAzn?.let { put("cashAfterAzn", it) } } }.toString()
         }
         var text = build()
         while (text.length > MAX_CHARS && orders.isNotEmpty()) {
@@ -47,7 +48,9 @@ object DaySnapshot {
         val j = JSONObject(text ?: return null)
         if (j.optInt("schemaVersion") != SCHEMA) return null
         val state = DayState.fromJson(j.getJSONObject("state"))
-        DayView(state, if (j.has("lightSinceMs")) j.getLong("lightSinceMs") else null)
+        fun num(k: String) = if (j.has(k)) j.optDouble(k).takeIf { it.isFinite() } else null
+        DayView(state, if (j.has("lightSinceMs")) j.getLong("lightSinceMs") else null, tipsAzn = num("tipsAzn"),
+            cashBalanceAzn = num("cashAzn"), cashBalanceAtMs = if (j.has("cashAtMs")) j.getLong("cashAtMs") else null, cashAfterAzn = num("cashAfterAzn"))
     }.getOrNull()
 
     /** Gün raporu iletisi: dosya adı + girintisiz rapor; sığmazsa null (gönderilmez). */

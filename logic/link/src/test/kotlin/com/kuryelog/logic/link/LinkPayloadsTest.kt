@@ -119,6 +119,18 @@ class LinkPayloadsTest {
     }
 
     @Test
+    fun orderRouteTargetRoundTripsWithOriginOrderAndOldPayloadsStillRead() {
+        // S48-4 E1: siparişten kendiliğinden açılan hedef (origin=order, etiket adres + "tahmini konum") süzgeçten geçer; eski yük okunur.
+        val order = NavTarget("r2", 40.41, 49.86, NavKind.CUSTOMER, NavOrigin.ORDER, null, t0, "Nizami küç. 5 (tahmini konum)")
+        val bytes = LinkPayloads.navTarget(order)
+        assertEquals("order", JSONObject(String(bytes)).getString("origin"))
+        assertEquals(order, zero.navTarget(bytes))
+        assertEquals(target, zero.navTarget(LinkPayloads.navTarget(target)))
+        val old = "{\"schemaVersion\":1,\"requestId\":\"x\",\"lat\":40.4,\"lon\":49.8,\"kind\":\"restaurant\",\"origin\":\"intent\",\"requestedAtMs\":$t0}".toByteArray()
+        assertEquals(NavOrigin.INTENT, zero.navTarget(old)!!.origin)
+    }
+
+    @Test
     fun customerPersonalDataNeverLeaves() {
         // Bugünkü tiplerin hiçbir anahtarı süzgece takılmaz (yukarıdaki gidiş-dönüş hepsini zaten süzgeçten geçirdi).
         for (k in listOf("customerName", "customer_phone", "phone", "notes", "deliveryNote", "comment", "instructions", "name", "customer", "recipientName"))

@@ -68,4 +68,17 @@ class RangeInputsTest {
         val bad = RangeInputs.of(null, Double.NaN, -1.0, Double.POSITIVE_INFINITY)
         assertEquals(RangeInputs(), bad)
     }
+
+    /** S47 B2a: ikinci paket — taze %'de `extraWh`, tahminde `estimatorWh` toplam; yokken eski alanlar birebir. */
+    @Test
+    fun ikinci_batarya_alanları() {
+        val fresh = RangeInputs.of(RangeBattery(62.0, 370.0, RangeBattery.BLE_FRESH, 1_000, 280.8, 60.0), null, null, null)
+        assertEquals(62.0, fresh.blePct!!, 0.0)
+        assertEquals(280.8, fresh.extraWh!!, 0.0)
+        assertNull(fresh.estimatorWh)
+        val est = RangeInputs.of(RangeBattery(50.0, 299.0, RangeBattery.ESTIMATOR, 5, 280.8, 60.0), null, null, null)
+        assertEquals(579.8, est.estimatorWh!!, 1e-9)
+        assertNull(est.extraWh)
+        assertNull(RangeInputs.of(RangeBattery(62.0, 370.0, RangeBattery.BLE_FRESH, 1_000), null, null, null).extraWh)
+    }
 }

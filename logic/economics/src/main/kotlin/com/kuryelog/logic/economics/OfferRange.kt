@@ -31,10 +31,15 @@ class OfferRange(private val port: () -> RangePort, private val background: (() 
         val b = runCatching { port().battery() }.getOrNull()
         return ShadowEvaluator.Range(
             blePct = b?.takeIf { it.source == RangeBattery.BLE_FRESH }?.pct, bleAtMs = b?.takeIf { it.source == RangeBattery.BLE_FRESH }?.atMs,
-            estimatorWh = b?.takeIf { it.source == RangeBattery.ESTIMATOR }?.wh,
+            // S47 B2a: ikinci paket — taze %'de `extraWh` olarak eklenir, tahminde toplam verilir.
+            estimatorWh = b?.takeIf { it.source == RangeBattery.ESTIMATOR }?.totalWh,
+            extraWh = b?.takeIf { it.source == RangeBattery.BLE_FRESH && it.externalWh > 0 }?.externalWh,
             destToHomeKm = l?.toHome?.km, destToHomeMin = l?.toHome?.minutes, hereToHomeKm = l?.fromHere?.km, hereToHomeMin = l?.fromHere?.minutes,
         )
     }
+
+    /** S47 C2: [offerId] için hesaplanmış bacaklar (hazır değilse null); konum → ev bacağı üst sınır içindir. */
+    fun legs(offerId: String): Legs? = synchronized(this) { legs[offerId] }
 
     /** Değerlendirmeyi yenileyen anahtar: bacaklar geldi mi ([ShadowMode.frame]). */
     fun key(offerId: String): Boolean = synchronized(this) { offerId in legs }

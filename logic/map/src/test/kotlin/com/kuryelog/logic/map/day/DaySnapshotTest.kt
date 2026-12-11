@@ -27,6 +27,14 @@ class DaySnapshotTest {
         delivered = orders
     }
 
+    @Test fun tipsTravelWhenPresentAndAreAbsentOtherwise() {
+        assertEquals(3.5, DaySnapshot.decode(DaySnapshot.encode(DayView(day(2), null, tipsAzn = 3.5), t0))!!.tipsAzn!!, 1e-9)
+        assertNull(DaySnapshot.decode(DaySnapshot.encode(DayView(day(2), null), t0))!!.tipsAzn)
+        val c = DaySnapshot.decode(DaySnapshot.encode(DayView(day(2), null).withCash(-10.0, 123L, 48.0), t0))!!
+        assertEquals(-10.0, c.cashBalanceAzn!!, 1e-9); assertEquals(123L, c.cashBalanceAtMs); assertEquals(48.0, c.cashAfterAzn!!, 1e-9)
+        assertNull(DaySnapshot.decode(DaySnapshot.encode(DayView(day(2), null), t0))!!.cashBalanceAzn)
+    }
+
     @Test fun keepsTheCardButNoStopsOrCoordinates() {
         val text = DaySnapshot.encode(DayView(day(5), t0 + 5_000), t0 + 10_000)
         assertFalse(text.contains("40.37")); assertFalse(text.contains("49.89")); assertFalse(text.contains("Target"))

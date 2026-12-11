@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,10 @@ import com.kuryelog.app.map.NavRuntime
 import com.kuryelog.app.map.ReminderCard
 import com.kuryelog.app.map.ReminderRuntime
 import com.kuryelog.app.map.TaskAlertCard
+import com.kuryelog.app.map.DayRuntime
+import com.kuryelog.app.map.DropoffHost
+import com.kuryelog.app.link.LinkHub
+import com.kuryelog.logic.link.LinkRole
 import com.kuryelog.app.map.TaskRuntime
 import com.kuryelog.app.map.WeatherRuntime
 import com.kuryelog.app.ui.BtnKind
@@ -171,6 +176,12 @@ fun WeemApp(
                     }
                 }
             }
+        }
+        // S48-9B: müşteriye 500 m kala bilgi kartı (yalnız tek telefonda, harita sekmesinde; Receiver'a not gitmez).
+        if (selected == Tab.MAP) {
+            val linkRole by LinkHub.role.collectAsState()
+            val dayRt = remember { DayRuntime.get(ctx) }
+            DropoffHost(lang, singlePhone = linkRole == LinkRole.OFF, lightAt = { dayRt.view.value.lightSinceMs != null }, modifier = Modifier.align(Alignment.BottomCenter))
         }
         TaskAlertCard(tasks.alerts, tasks.lastPoint, lang, onRoute = { t -> taskRt.openRoute(t) }, onDismiss = { t -> taskRt.dismiss(t.id) })
         // A8.4: Receiver'da hırsızlık koruması geri sayımı (LINK.md 5.1).

@@ -54,6 +54,19 @@ data class MapSettings(
     /** E13: bisiklet yolu kenarının rota maliyeti (%; 85 = ×0,85, 100 = tercih yok), 50–100. */
     val bikewayCostPct: Double = 85.0,
     val showBikewayLayer: Boolean = true,
+    /** S47 C1b: haritada kazanç katmanı (saat dilimine göre ₼/saat hücreleri) ve "nerede beklemeli" şeridi; varsayılan kapalı. */
+    val showEarningsLayer: Boolean = false,
+    /**
+     * S47 B2a (K1): ikinci (harici) bataryanın kapasitesi (Wh); 0 = ikinci batarya yok sayılır. Varsayılan 468 Wh (resmî uygulama 10.000 mAh × 46,8 V;
+     * doğrulanmadı). Kalan enerji ve menzil (N5, Y9) iç paket + harici yüzde × bu değer.
+     */
+    val externalPackWh: Double = DEFAULT_EXTERNAL_PACK_WH,
+    /** S48-16: harici batarya bitince (ve ana ≤ [goHomeMainPct]) "eve dön?" uyarısı; ekranda yalnız aç/kapa. */
+    val goHomeExternalAlert: Boolean = true,
+    val goHomeMainPct: Double = 50.0,
+    /** S48-12: haritada bina erişimi işaretleri ve teslimden sonra "scooter binaya girebildi mi?" sorusu. */
+    val showBuildingLayer: Boolean = true,
+    val askBuildingAccess: Boolean = true,
 ) {
     val vehicle: VehicleProfile get() = VehicleProfile.byId(vehicleId)
 
@@ -80,6 +93,14 @@ data class MapSettings(
         /** Tercih anahtarı (`map` dosyası, String JSON). */
         const val KEY = "settings.v1"
         val DEFAULT_SPEED_CHOICES = listOf(20.0, 25.0, 29.0)
+
+        /** S47 B2a (K1): ikinci batarya kapasitesi varsayılanı ve üst sınırı (Wh). */
+        const val DEFAULT_EXTERNAL_PACK_WH = 468.0
+        const val MAX_EXTERNAL_PACK_WH = 3000.0
+
+        /** Ayar alanındaki metin → Wh (virgül de olur); boş/geçersiz/aralık dışı → null. 0 = ikinci batarya yok say. */
+        fun parseExternalPackWh(text: String): Double? =
+            text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 && it <= MAX_EXTERNAL_PACK_WH }
     }
 }
 
@@ -129,6 +150,12 @@ object MapSettingsCodec {
         .put("speedChoices", JSONArray().also { a -> s.speedChoices.forEach { a.put(it) } })
         .put("bikewayCostPct", s.bikewayCostPct)
         .put("showBikewayLayer", s.showBikewayLayer)
+        .put("showEarningsLayer", s.showEarningsLayer)
+        .put("externalPackWh", s.externalPackWh)
+        .put("goHomeExternalAlert", s.goHomeExternalAlert)
+        .put("goHomeMainPct", s.goHomeMainPct)
+        .put("showBuildingLayer", s.showBuildingLayer)
+        .put("askBuildingAccess", s.askBuildingAccess)
 
     private fun fromJson(j: JSONObject): MapSettings {
         val d = MapSettings()
@@ -179,6 +206,12 @@ object MapSettingsCodec {
             speedChoices = speeds(raw("speedChoices")),
             bikewayCostPct = n("bikewayCostPct", d.bikewayCostPct).coerceIn(50.0, 100.0),
             showBikewayLayer = bool("showBikewayLayer", d.showBikewayLayer),
+            showEarningsLayer = bool("showEarningsLayer", false),
+            externalPackWh = n("externalPackWh", d.externalPackWh).takeIf { it.isFinite() }?.coerceIn(0.0, MapSettings.MAX_EXTERNAL_PACK_WH) ?: d.externalPackWh,
+            goHomeExternalAlert = bool("goHomeExternalAlert", d.goHomeExternalAlert),
+            goHomeMainPct = n("goHomeMainPct", d.goHomeMainPct).takeIf { it.isFinite() }?.coerceIn(0.0, 100.0) ?: d.goHomeMainPct,
+            showBuildingLayer = bool("showBuildingLayer", d.showBuildingLayer),
+            askBuildingAccess = bool("askBuildingAccess", d.askBuildingAccess),
         )
     }
 

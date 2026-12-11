@@ -35,6 +35,7 @@ import com.kuryelog.logic.capture.OcrAcceptance
 import com.kuryelog.logic.capture.OcrPace
 import com.kuryelog.logic.capture.OfferCapture
 import com.kuryelog.logic.capture.ScreenDeduper
+import com.kuryelog.logic.capture.ScreenNode
 import com.kuryelog.logic.capture.ScreenStage
 import com.kuryelog.logic.capture.SliderSpinner
 import com.kuryelog.logic.core.KuryelogPrefs
@@ -208,8 +209,10 @@ class WatchService : AccessibilityService() {
                 Store.phoneBattery(this), r.spinner)
             Store.append(this, "screens.jsonl", j.toString()); CaptureState.screens++
         }
+        // S48-9C (B1): the accessibility frame's node boxes go to the order side too (memory only; OCR frames have none).
         sink().onScreen(r.pkg, texts, actions, at, source, spinner = source == "accessibility" && r.spinner,
-            checked = if (source == "accessibility") r.checked else null, parsed = obs)
+            checked = if (source == "accessibility") r.checked else null, parsed = obs,
+            nodes = if (source == "accessibility") r.nodes.mapNotNull(ScreenNode::of) else emptyList())
         return obs
     }
     private fun walk(n: AccessibilityNodeInfo, texts: MutableList<String>, actions: MutableList<String>, nodes: MutableList<CaptureRows.Node>, depth: Int, inherited: Boolean, window: Rect,

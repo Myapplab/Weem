@@ -86,10 +86,10 @@ class CrashGuardTest {
                 if (f.name == "LinkService.kt") return@forEach
                 // Ekran paylaşımı servisi (A9.1) vardiya servisi değil; her başlatışı startForeground'a varır (aşağıda).
                 if (f.name == "CaptureService.kt") return@forEach
-                // Yol kalibrasyonu servisi (A10.4b) vardiya servisi değil; her başlatışı startForeground'a varır (aşağıda).
-                if (f.name == "RoadCalibrationService.kt") return@forEach
                 // S44 ev izleme servisi vardiya servisi değil; her başlatışı startForeground'a varır (aşağıda).
                 if (f.name == "HomeWatchService.kt") return@forEach
+                // S48-8 ses kaydı servisi vardiya servisi değil; her başlatışı startForeground'a varır (aşağıda).
+                if (call.contains("AudioService.intent(")) return@forEach
                 calls++
                 assertTrue("${f.name}: $call", call.contains("ACTION_START") || call.contains("Home.startIntent(") || call.contains("ScooterService.startIntent("))
             }
@@ -106,11 +106,7 @@ class CrashGuardTest {
         val navStart = RepoSource.body(navOnly, "override fun onStartCommand(", "companion object")
         assertTrue(navStart.contains("startForeground(NotificationIds.NAV_ONLY_FGS"))
         assertEquals(1, Regex("""stopSelf\(\)""").findAll(navStart.substringBefore("startForeground(")).count())
-        // A10.4b: yol kalibrasyonu servisi — hiçbir ret yolu startForeground'dan önce stopSelf yapmaz.
-        val calibration = RepoSource.text("map/src/main/kotlin/com/kuryelog/app/map/RoadCalibrationService.kt")
-        val calStart = RepoSource.body(calibration, "override fun onStartCommand(", "fun command(")
-        assertTrue(calStart.contains("startForeground(\n                NotificationIds.CALIBRATION_FGS"))
-        assertEquals(0, Regex("""stopSelf\(\)""").findAll(calStart.substringBefore("startForeground(")).count())
+        // A10.4b yol kalibrasyonu servisi S48-6'da söküldü (Y14 yerine 5 m hücre yol kalitesi); denetimi de kalktı.
         val link = RepoSource.text("link/src/main/kotlin/com/kuryelog/app/link/LinkService.kt")
         val linkStart = RepoSource.body(link, "override fun onStartCommand(", "companion object")
         assertTrue(linkStart.contains("startForeground(NotificationIds.LINK_FGS"))
@@ -127,5 +123,12 @@ class CrashGuardTest {
         assertTrue(homeStart.contains("startForeground(NotificationIds.HOME_WATCH_FGS"))
         assertEquals(1, Regex("""stopSelf\(\)""").findAll(homeStart.substringBefore("startForeground(")).count())
         assertTrue(RepoSource.text(core + "Home.kt").contains("Intent(ctx, ShiftService::class.java).setAction(ShiftMachine.ACTION_HOME_START)"))
+        // S48-8: ses kaydı servisi; mikrofonlu ön plan verilmese de durmadan önce kısa ön plana geçer.
+        val audio = RepoSource.text("orders/src/main/kotlin/com/kuryelog/app/orders/AudioService.kt")
+        val audioStart = RepoSource.body(audio, "override fun onStartCommand(", "private fun foreground(")
+        assertTrue(audioStart.indexOf("if (!foreground(n))") in 0 until audioStart.indexOf("stopNow()"))
+        val refused = audioStart.substringAfter("if (!foreground(n))").substringBefore("stopNow()")
+        assertTrue(refused.contains("startForeground(NotificationIds.AUDIO_FGS"))
+        assertTrue(audio.contains("startForeground(NotificationIds.AUDIO_FGS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)"))
     }
 }

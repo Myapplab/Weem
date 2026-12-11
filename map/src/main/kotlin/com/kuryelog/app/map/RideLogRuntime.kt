@@ -1,6 +1,7 @@
 package com.kuryelog.app.map
 
 import android.content.Context
+import com.kuryelog.app.core.Ticker
 import com.kuryelog.logic.core.Clock
 import com.kuryelog.logic.core.LogTime
 import com.kuryelog.logic.map.logs.DayLogBridge
@@ -10,12 +11,10 @@ import com.kuryelog.logic.map.nav.NavFix
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -50,16 +49,17 @@ class RideLogRuntime private constructor(private val app: Context) {
         writer.enabled = settings.value.logging
         val day = DayRuntime.get(app)
         day.view.value.state.let { s -> if (s.active) s.startedAtMs?.let { writer.setDay("yolgo-$it") } }
-        day.addStepListener { bridge.onStep(it) }
+        day.addStepListener {
+            bridge.onStep(it)
+            Ticker.poke() // gün açılmış olabilir: saat yüklemi değişti
+        }
         scope.launch { settings.map { it.logging }.distinctUntilChanged().collect { writer.enabled = it } }
-        scope.launch {
-            var tick = 0
-            while (isActive) {
-                delay(1_000)
-                if (writer.activeDayId != null) {
-                    BatteryRuntime.get(app).pressureSample()?.let { (hpa, at) -> writer.env(hpa, at) }
-                    if (++tick % 5 == 0) writer.flush()
-                }
+        // S47 A2: süreçteki ortak 1 sn'lik saat; yalnız gün açıkken (eski döngü de yalnız o zaman iş yapıp sayacı ilerletiyordu).
+        var tick = 0
+        Ticker.shared.register("ridelog", active = { writer.activeDayId != null }, run = { scope.launch { it() } }) {
+            if (writer.activeDayId != null) {
+                BatteryRuntime.get(app).pressureSample()?.let { (hpa, at) -> writer.env(hpa, at) }
+                if (++tick % 5 == 0) writer.flush()
             }
         }
     }

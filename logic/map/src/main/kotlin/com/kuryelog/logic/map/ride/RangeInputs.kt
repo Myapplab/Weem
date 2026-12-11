@@ -10,7 +10,8 @@ import com.kuryelog.logic.map.geo.GeoPoint
  * Ev, bırakış noktası ya da batarya yoksa ilgili alan null kalır (v2 `BATTERY_UNKNOWN` / `CHARGER_DISTANCE_UNKNOWN` danışması sürer).
  *
  * @property blePct taze scooter %'si (`source == ble_fresh`), [bleAtMs] ölçüm anı
- * @property estimatorWh Y9 tahmininden kalan Wh (`source == estimator`)
+ * @property estimatorWh Y9 tahmininden kalan Wh (`source == estimator`; S47 B2a: iki paketin toplamı)
+ * @property extraWh S47 B2a: taze %'ye eklenecek ikinci paket Wh'ı (`state.scooter.extraWh`, WEEM eki); yoksa null
  * @property destToChargerKm bırakış → şarj yeri (ev) sürüş km; [destToHomeMin] aynı bacağın süresi; [hereToHomeMin] konum → ev
  */
 data class RangeInputs(
@@ -20,6 +21,7 @@ data class RangeInputs(
     val destToChargerKm: Double? = null,
     val destToHomeMin: Double? = null,
     val hereToHomeMin: Double? = null,
+    val extraWh: Double? = null,
 ) {
     /** `state.scooter` nesnesinin alanları (`EconomicsV2.availableWh`): taze % varsa `blePct` + `bleAtMs`, yoksa `estimatorWh`. */
     val hasScooter: Boolean get() = blePct != null || estimatorWh != null
@@ -36,7 +38,8 @@ data class RangeInputs(
         fun of(battery: RangeBattery?, destToChargerKm: Double?, destToHomeMin: Double?, hereToHomeMin: Double?): RangeInputs = RangeInputs(
             blePct = battery?.takeIf { it.source == RangeBattery.BLE_FRESH }?.pct,
             bleAtMs = battery?.takeIf { it.source == RangeBattery.BLE_FRESH }?.atMs,
-            estimatorWh = battery?.takeIf { it.source == RangeBattery.ESTIMATOR }?.wh,
+            estimatorWh = battery?.takeIf { it.source == RangeBattery.ESTIMATOR }?.totalWh,
+            extraWh = battery?.takeIf { it.source == RangeBattery.BLE_FRESH && it.externalWh > 0 }?.externalWh,
             destToChargerKm = destToChargerKm?.takeIf { it.isFinite() && it >= 0 },
             destToHomeMin = destToHomeMin?.takeIf { it.isFinite() && it >= 0 },
             hereToHomeMin = hereToHomeMin?.takeIf { it.isFinite() && it >= 0 },
