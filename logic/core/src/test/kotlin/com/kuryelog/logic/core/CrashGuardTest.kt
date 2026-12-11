@@ -88,6 +88,8 @@ class CrashGuardTest {
                 if (f.name == "CaptureService.kt") return@forEach
                 // S44 ev izleme servisi vardiya servisi değil; her başlatışı startForeground'a varır (aşağıda).
                 if (f.name == "HomeWatchService.kt") return@forEach
+                // S48-8 ses kaydı servisi vardiya servisi değil; her başlatışı startForeground'a varır (aşağıda).
+                if (call.contains("AudioService.intent(")) return@forEach
                 calls++
                 assertTrue("${f.name}: $call", call.contains("ACTION_START") || call.contains("Home.startIntent(") || call.contains("ScooterService.startIntent("))
             }
@@ -121,5 +123,12 @@ class CrashGuardTest {
         assertTrue(homeStart.contains("startForeground(NotificationIds.HOME_WATCH_FGS"))
         assertEquals(1, Regex("""stopSelf\(\)""").findAll(homeStart.substringBefore("startForeground(")).count())
         assertTrue(RepoSource.text(core + "Home.kt").contains("Intent(ctx, ShiftService::class.java).setAction(ShiftMachine.ACTION_HOME_START)"))
+        // S48-8: ses kaydı servisi; mikrofonlu ön plan verilmese de durmadan önce kısa ön plana geçer.
+        val audio = RepoSource.text("orders/src/main/kotlin/com/kuryelog/app/orders/AudioService.kt")
+        val audioStart = RepoSource.body(audio, "override fun onStartCommand(", "private fun foreground(")
+        assertTrue(audioStart.indexOf("if (!foreground(n))") in 0 until audioStart.indexOf("stopNow()"))
+        val refused = audioStart.substringAfter("if (!foreground(n))").substringBefore("stopNow()")
+        assertTrue(refused.contains("startForeground(NotificationIds.AUDIO_FGS"))
+        assertTrue(audio.contains("startForeground(NotificationIds.AUDIO_FGS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)"))
     }
 }
